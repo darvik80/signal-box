@@ -959,6 +959,53 @@ td.missing {
     white-space: nowrap;
 }
 
+/*
+ * The values of one report row as a table of their own. The row of the report keeps only the message and this
+ * one wide cell, so a column of a template is as wide as the values it actually holds rather than as wide as
+ * the space a flat seven-column table has left over - which is what pushed the link off the screen.
+ */
+.report-values-cell {
+    overflow-x: auto;
+}
+
+.report-values {
+    width: 100%;
+    margin: 0;
+}
+
+.report-values > thead > tr > th {
+    padding: 0 .8rem .1rem 0;
+    font-size: .72rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    border-bottom: 1px solid rgba(34, 211, 238, .14);
+    white-space: nowrap;
+    text-align: left;
+    font-weight: 600;
+}
+
+.report-values > tbody > tr > td {
+    padding: .3rem .8rem .15rem 0;
+    vertical-align: top;
+}
+
+/*
+ * A column of a template is as wide as the values it holds, so the ceiling of one value is what keeps the
+ * whole table inside the screen; the text itself stays reachable through the title of the cell.
+ */
+.report-values .report-value {
+    max-width: 16rem;
+}
+
+/* the subject of a digest mail is a sentence: one line here, the whole text in its tooltip */
+.report-subject > a,
+.report-subject > div {
+    /* Bootstrap's truncation needs a block box, and an anchor is inline until it is told otherwise */
+    display: block;
+    max-width: 24rem;
+}
+
 /* ---------- scrollbars and finishing touches ---------- */
 
 * {
@@ -1156,6 +1203,43 @@ hr {
     }
 
     /*
+      A stacked cell owns the whole line, so nothing is lost by folding: the truncated subject and a long value
+      both read better complete than cut off at a width the narrow screen never asked for.
+    */
+    .table-labeled .report-subject > a,
+    .table-labeled .report-subject > div {
+        max-width: none;
+        white-space: normal;
+        overflow: visible;
+    }
+
+    .table-labeled .report-values .report-value {
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    /* the caption of a nested column folds, so the table never grows wider than the line it sits on */
+    .table-labeled .report-values > thead > tr > th {
+        white-space: normal;
+    }
+
+    /*
+      Auto layout sizes a column to its longest value, which on a phone is wider than the screen: the columns
+      of one stacked cell share the line instead, and a long value folds inside its own third.
+    */
+    .table-labeled .report-values {
+        table-layout: fixed;
+        width: 100%;
+    }
+
+    .table-labeled .report-values > thead > tr > th,
+    .table-labeled .report-values > tbody > tr > td {
+        padding-right: .5rem;
+        overflow-wrap: anywhere;
+    }
+
+    /*
       An editor row is read differently: its cell holds a control that needs the whole line to be usable by a
       finger, so the caption stands above the field instead of taking a column from it.
     */
@@ -1337,6 +1421,42 @@ hr {
 
     html:not(.js-reveal) .filter-toggle {
         display: none !important;
+    }
+
+    /*
+      A phone has no line wide enough for a table inside an already stacked cell, so the values fold the same
+      way the outer row does: one line per column, its caption from the cell itself.
+    */
+    .report-values > thead {
+        display: none;
+    }
+
+    .report-values > tbody > tr,
+    .report-values > tbody > tr > td {
+        display: block;
+    }
+
+    .report-values > tbody > tr > td {
+        padding: 0 0 .25rem;
+    }
+
+    .report-values > tbody > tr > td::before {
+        content: attr(data-label);
+        display: inline-block;
+        width: 6.5rem;
+        font-size: .68rem;
+        letter-spacing: .05em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        vertical-align: top;
+    }
+
+    .report-values .report-value {
+        display: inline-block !important;
+        max-width: calc(100% - 6.7rem);
+        white-space: normal;
+        overflow-wrap: anywhere;
+        vertical-align: top;
     }
 }
 
