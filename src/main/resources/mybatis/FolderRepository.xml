@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.cogitor.signal.repository.FolderRepository">
+
+    <sql id="columns">
+        id, code, name, description, system, sort_order, created_at
+    </sql>
+
+    <select id="findAll" resultType="dev.cogitor.signal.domain.VirtualFolder">
+        SELECT <include refid="columns"/>
+        FROM virtual_folder
+        ORDER BY sort_order, name
+    </select>
+
+    <select id="findById" resultType="dev.cogitor.signal.domain.VirtualFolder">
+        SELECT <include refid="columns"/>
+        FROM virtual_folder
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByCode" resultType="dev.cogitor.signal.domain.VirtualFolder">
+        SELECT <include refid="columns"/>
+        FROM virtual_folder
+        WHERE code = #{code}
+    </select>
+
+    <select id="countByCode" resultType="long">
+        SELECT COUNT(*)
+        FROM virtual_folder
+        WHERE code = #{code}
+        <if test="excludeId != null">AND id &lt;&gt; #{excludeId}</if>
+    </select>
+
+    <!-- Declared as a select: SQLite hands the generated id back through INSERT ... RETURNING, and the
+         driver exposes it as a result set. -->
+    <select id="insert" resultType="long">
+        INSERT INTO virtual_folder (code, name, description, system, sort_order, created_at)
+        VALUES (#{code}, #{name}, #{description}, #{system}, #{sortOrder}, #{createdAt})
+        RETURNING id
+    </select>
+
+    <update id="update">
+        UPDATE virtual_folder
+        SET name = #{name}, description = #{description}, sort_order = #{sortOrder}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM virtual_folder
+        WHERE id = #{id} AND system = 0
+    </delete>
+
+    <select id="countMessages" resultType="dev.cogitor.signal.repository.FolderRepository$FolderCount">
+        SELECT f.folder_id AS folder_id, COUNT(*) AS total
+        FROM mail_message_folder f
+        GROUP BY f.folder_id
+    </select>
+
+</mapper>

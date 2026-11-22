@@ -1,0 +1,324 @@
+# Signal Box
+
+A single-user mail collection service. It polls any number of IMAP/POP3 mailboxes, keeps the raw
+messages on disk as `.eml`, classifies them with pluggable detectors and user-defined rules, and
+files them into virtual folders for later manual triage.
+
+- **Database** — SQLite (WAL). Business data and Spring Batch metadata live in one file.
+- **Transport** — Spring Integration mail adapters, one polling flow per account mailbox.
+- **Processing** — Spring Batch chunk job over the durable `RECEIVED` queue.
+- **Classification** — a hybrid pipeline: code detectors *and* rules edited in the UI.
+- **UI** — server-side Thymeleaf over Bootstrap 5, packaged inside the jar as a webjar; plain forms, a
+  few lines of vanilla JavaScript, a dark neon theme, works offline.
+- **MCP** — the same operations published over the Model Context Protocol for agents and other clients,
+  authenticated by bearer tokens instead of the browser session.
+
+## Architecture
+
+```
+PollScheduler ──► ImapMailReceiver/Pop3MailReceiver (Spring Integration, 1 flow per account)
+                        │
+                        ▼  mailIngestChannel (single-threaded executor)
+                 MailIngestService: dedupe by sha256 → EML to disk → INSERT mail_message(RECEIVED)
+                        │
+                        ▼  @Scheduled trigger (signalbox.processing.trigger-interval)
+                 processMailJob (Batch): PendingMessagesReader → DetectorPipeline → MailMessageWriter
+                        │
+                        ▼
+                 mail_message(PROCESSED) + mail_message_folder + processing_event
+                        │
+                        ▼
+                 Thymeleaf UI: /, /messages, /folders, /rules, /processors, /accounts, /jobs, /settings
+                        │
+                        ▼  bearer token, its own servlet on /mcp
+                 MCP client: 41 tools over the same services the pages call
+```
+
+The adapter is never the processing point: a message is persisted to the database (plus its EML file)
+before anything else happens, so a restart cannot lose mail, a chunk can be restarted without
+downloading again, and polling is decoupled from processing frequency.
+
+Ingest order is disk → INSERT. If the INSERT fails the file is removed; files that end up orphaned are
+cleaned up by the nightly `storageAuditJob`.
+
+## Requirements
+
+- JDK 27 (the Gradle toolchain is pinned to it)
+- No external services, no Docker, no network access at runtime other than your mail servers
+
+## Quick start
+
+```powershell
+# 1. Generate the master key that protects the stored mail passwords (32 bytes, Base64)
+$key = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($key)
+[Convert]::ToBase64String($key)
+```
+
+```powershell
+# 2. Start the service (Windows PowerShell)
+$env:SIGNALBOX_MASTER_KEY = '<the base64 key>'
+$env:SIGNALBOX_ADMIN_PASSWORD = 'change-me'
+.\gradlew.bat bootRun
+```
+
+```bash
+# the same on Linux/macOS
+export SIGNALBOX_MASTER_KEY="$(openssl rand -base64 32)"
+export SIGNALBOX_ADMIN_PASSWORD='change-me'
+./gradlew bootRun
+```
+
+Open <http://localhost:8080>, log in as `admin` / your password, then:
+
+1. **Folders** — the system folders `Unclassified` and `Archive` already exist; add the ones you need.
+2. **Accounts** — add a mailbox (`New account`), use `Test connection`, save. The polling flow is
+   registered without a restart.
+3. **Accounts → Poll now** to fetch immediately instead of waiting for the poll interval.
+4. **Dashboard → Process now** (or wait for the trigger) to run `processMailJob`.
+5. **Messages** — filter, open a message, change `review status`, add/remove folders, download the EML.
+6. **Settings → MCP** — issue a token when an MCP client (an assistant on another machine) needs access.
+
+### Reading a message
+
+When a message carries an HTML part, its card shows it as the sender laid it out rather than as the plain text
+alternative: the part is read from the stored `.eml` (not from the truncated preview the detectors work on),
+cleaned of scripts, forms, event handlers and style sheets, and its `cid:` references are served from the inline
+parts of the same message under `GET /messages/{id}/inline?cid=…` - images only, on a sandboxed origin. The plain
+text part stays one tab away, the original is one download away, and a sender's global `<style>` is dropped on
+purpose: kept, it would restyle the application rather than the letter.
+
+### Run the packaged jar
+
+```powershell
+.\gradlew.bat bootJar
+& "$env:JAVA_HOME\bin\java.exe" -jar build\libs\signal-0.0.1-SNAPSHOT.jar
+```
+
+The jar is compiled for the JDK 27 toolchain, so the JVM that runs it must be 27 as well — Gradle
+provisions 27 for the build, but a plain `java -jar` uses whatever is on `PATH`.
+
+## Configuration
+
+Everything has a working default except the master key and the admin password. Environment variables
+always win over `application.yml`.
+
+A `.env` file in the working directory is applied on startup (`DotEnvInitializer`), so an IDE run
+configuration, `gradlew bootRun` and `java -jar` behave the same way. A real environment variable or a
+command line argument still wins over the file, and an assignment left empty is skipped so the default in
+the table below stays in charge.
+
+| Variable | Property | Default | Meaning |
+|---|---|---|---|
+| `SIGNALBOX_DB` | `spring.datasource.url` | `./data/signal-box.db` | SQLite file (WAL, `busy_timeout=5000`) |
+| `SIGNALBOX_STORAGE` | `signalbox.storage-root` | `./data` | Root of the `.eml` tree |
+| `SIGNALBOX_MASTER_KEY` | `signalbox.security.master-key` | — | Base64 32-byte AES key for mail passwords |
+| `SIGNALBOX_ADMIN_USER` | `signalbox.security.admin-user` | `admin` | UI login |
+| `SIGNALBOX_ADMIN_PASSWORD` | `signalbox.security.admin-password` | generated | UI password |
+| `SIGNALBOX_MCP_ENABLED` | `signalbox.mcp.enabled` | `true` | Switches the MCP endpoint and its servlet on or off |
+
+Behaviour worth knowing:
+
+- **Master key.** Absent outside the `prod` profile → an ephemeral key is generated and a warning is
+  logged; stored passwords then do not survive a restart. In the `prod` profile a missing, non-Base64
+  or non-32-byte key aborts startup. A wrong key surfaces as `Unable to decrypt secret` on the account.
+- **Admin password.** Absent → a random password is generated at startup and logged exactly once.
+- **Storage audit.** `signalbox.storage-audit.enabled` (default `true`) and
+  `signalbox.storage-audit.cron` (default `0 30 3 * * *`); `POST /jobs/audit` runs it on demand.
+
+Further tuning in `application.yml`:
+
+| Property | Default | Meaning |
+|---|---|---|
+| `signalbox.mail.poll-default-interval` | `300s` | Poll interval for accounts that leave it empty |
+| `signalbox.mail.fetch-max-messages` | `100` | Messages fetched per poll when an account leaves its batch size empty |
+| `signalbox.mail.initial-lookback-days` | `7` | First IMAP pass looks this far back, then `SINCE last_poll - 1 day` |
+| `signalbox.mail.max-message-bytes` | `26214400` | Messages larger than this are rejected at ingest |
+| `signalbox.processing.trigger-interval` | `60s` | How often the batch trigger looks at the queue |
+| `signalbox.processing.chunk-size` | `25` | Batch chunk size |
+| `signalbox.processing.max-body-chars` | `65536` | Body preview limit used by detectors |
+| `signalbox.processing.skip-limit` | `10` | Unreadable messages are skipped, then marked `FAILED` |
+| `signalbox.mcp.endpoint` | `/mcp` | Path of the protocol servlet; matched exactly, `Accept` needs both JSON and SSE |
+| `signalbox.mcp.max-output-chars` | `40000` | Ceiling of one tool result, so a search cannot overflow a client context |
+
+Use the `prod` profile for a real deployment: `java -jar ... --spring.profiles.active=prod`.
+
+## Detectors and rules
+
+Both kinds run in the same pipeline, ordered by the priority configured on `/processors`. If nothing
+matches, the message is filed into the system folder `Unclassified`. `stop_on_match` halts the pipeline
+for that message but does not undo matches that were already collected.
+
+Every code detector but `rules` files its matches into the folder chosen as its default one, so a detector that is
+enabled with no folder selected classifies nothing. The page and `processors_list` report that instead of staying
+silent, because a pipeline of such detectors sorts nothing and still looks healthy.
+
+| Detector key | Matches | Parameters (`params_json`) |
+|---|---|---|
+| `attachment` | messages that carry attachments | `minCount`, `namePattern` (regex), `contentTypePrefix` |
+| `list-id` | mailing-list traffic (`List-Id` header) | `pattern` (regex, optional) |
+| `sender-domain` | sender domain is in / is not in a list | `domains` (comma separated), `mode` (`allow`/`deny`) |
+| `rules` | every enabled rule from the UI | — |
+
+Rules live in the database and are edited on `/rules`: `match_mode` (`ALL`/`ANY`), priority, target
+folder, `stop_on_match`, and any number of conditions.
+
+| Condition field | Operators |
+|---|---|
+| `FROM`, `FROM_DOMAIN`, `TO`, `CC`, `SUBJECT`, `LIST_ID`, `BODY_TEXT`, `ATTACHMENT_NAME`, `ATTACHMENT_TYPE`, `ANY_HEADER` | `EQUALS`, `CONTAINS`, `STARTS_WITH`, `ENDS_WITH`, `REGEX`, `IN_LIST` |
+| `SIZE`, `ATTACHMENT_COUNT` | `GT`, `LT` (plus the text operators) |
+| `HAS_HTML` | `EQUALS` (`true`/`false`) |
+
+`ANY_HEADER` takes `Header-Name: pattern` as its value. Regexes are compiled once and cached; an
+invalid pattern is rejected when the rule is saved.
+
+## MCP endpoint
+
+Every operation of the UI is published over the Model Context Protocol as well, so an agent can search and triage
+mail, maintain accounts, folders and rules, and start work - without a browser session and without the
+administrator password. The endpoint is a streamable-HTTP servlet mapped on `/mcp` (protocol version
+`2025-06-18`), served by the same process and port as the UI.
+
+**Bearer tokens.** They are issued, limited and revoked on **Settings → MCP** (`/settings/mcp`). A secret is
+`sbx_` plus 32 random Base64url bytes and appears in exactly one response: the one that created its token. The
+database keeps the SHA-256 digest and a 16 character display prefix, so a leaked database or backup stays useless,
+and a lost secret means issuing a new token. A token authenticates the protocol endpoint only - it never opens a
+UI page, and never `/actuator`.
+
+Present it as `Authorization: Bearer sbx_…`; a client that cannot set that header may use `X-API-Key`. A call
+without a usable token is answered with `401` and JSON instead of a redirect to the sign-in page.
+
+| Scope | Allows |
+|---|---|
+| `READ` | list, open, search, inspect, replay a rule against a stored message |
+| `WRITE` | create, update, toggle, set review status, assign folders, delete |
+| `RUN` | poll an account, test a connection, start `processMailJob` or the storage audit, reprocess |
+
+Scopes are separate permissions rather than levels: `RUN` does not imply `WRITE`. A client is offered only the
+tools its own token grants, and the scope is checked again on every call, so a hand-written request cannot reach a
+tool that `tools/list` had hidden.
+
+| Area | `READ` | `WRITE` | `RUN` |
+|---|---|---|---|
+| accounts | `accounts_list`, `accounts_get`, `accounts_mailboxes` | `accounts_create`, `accounts_update`, `accounts_toggle`, `accounts_delete` | `accounts_poll`, `accounts_test` |
+| folders | `folders_list`, `folders_get` | `folders_create`, `folders_update`, `folders_delete` | — |
+| messages | `messages_search`, `messages_get`, `messages_body`, `messages_eml`, `messages_attachment` | `messages_review`, `messages_assign`, `messages_unassign` | `messages_reprocess`, `messages_reprocess_filter` |
+| rules | `rules_list`, `rules_get`, `rules_history`, `rules_test` | `rules_create`, `rules_update`, `rules_toggle`, `rules_delete` | — |
+| processors | `processors_list` | `processors_update` | — |
+| jobs | `jobs_list`, `jobs_get` | — | `jobs_run_processing`, `jobs_run_audit` |
+| status | `status_dashboard`, `status_storage` | — | — |
+
+Each tool calls the same service that backs the corresponding page, so validation, audit rows, cache invalidation
+and the flash message a human would read all still apply. The settings page lists the same tools with the same
+descriptions a client reads, which keeps the two from drifting apart.
+
+Point a client at it; the key names differ per client, the address and the header do not:
+
+```json
+{
+  "mcpServers": {
+    "signal-box": {
+      "type": "streamable_http",
+      "url": "http://localhost:8080/mcp",
+      "headers": { "Authorization": "Bearer sbx_replace_with_an_issued_secret" }
+    }
+  }
+}
+```
+
+Behaviour worth knowing:
+
+- **Results.** A tool returns `structuredContent` with a declared output schema plus the text a person would see,
+  so a client can parse the payload and still show a readable confirmation.
+- **Failures stay inside the call.** A missing argument, an unusable enum value, an unknown id or a refused scope is
+  reported as a tool error with the wording of the UI, `isError` set, and the session keeps working.
+- **Size.** A result larger than `signalbox.mcp.max-output-chars` is refused with a hint to narrow the request, and
+  a stored EML or attachment above the limit is reported instead of streamed - take it from `data/mail`.
+- **Turning it off.** `SIGNALBOX_MCP_ENABLED=false` drops the servlet and the endpoint entirely. Tokens are kept so
+  they can still be inspected and revoked, and the page says plainly that no tool is reachable.
+
+## Jobs, metrics, logs
+
+`/jobs` lists every execution of both jobs (`processMailJob`, `storageAuditJob`); `/jobs/{id}` shows the
+step with its read/write/skip counters and the exit description. Reprocessing a message from
+`/messages/{id}` simply moves it back to `RECEIVED`.
+
+Actuator endpoints are exposed under `/actuator` behind the admin role:
+
+| Metric | Meaning |
+|---|---|
+| `signalbox.messages.received` | messages persisted by ingest |
+| `signalbox.messages.duplicate` | messages dropped by the dedupe key |
+| `signalbox.messages.rejected` | messages refused because they exceed `max-message-bytes` |
+| `signalbox.poll.errors` | failed polls |
+| `signalbox.processing.duration` | `processMailJob` wall time |
+| `signalbox.processing.read` / `.written` / `.skipped` | batch counters |
+| `signalbox.storage.orphans.deleted` / `signalbox.storage.missing` | audit results, registered when non-zero |
+
+Log lines carry the `jobExecutionId` and the `messageId` they belong to, so a single processing run can
+be followed with `grep`. Mail bodies, passwords and the secret cipher are never logged.
+
+## Data layout and backup
+
+```
+data/
+├── signal-box.db                       # SQLite: business tables + BATCH_* tables
+├── signal-box.db-wal, -shm             # WAL sidecar files
+└── mail/acc-{accountId}/{yyyy}-{MM}/{sha256}.eml
+```
+
+The database stores relative paths only, so the `data/` directory is self-contained: stop the service
+and copy it. `storageAuditJob` reconciles the tree against the database — it deletes orphans older than
+one hour (skipping `.tmp` staging files younger than that), reports missing files, and clears stale
+staging files.
+
+## Tests
+
+```powershell
+.\gradlew.bat test
+```
+
+The suite is offline and uses throwaway directories: unit tests for the cipher, the condition matrix, the EML
+store, the header extractor, the body reader and the HTML sanitizer that makes a mail body safe to carry inside a
+signed-in page, the detector registry and the token lifecycle, plus one ordered integration test that
+talks to an embedded GreenMail server (IMAP and POP3), runs the real batch job, exercises the storage audit and
+asserts that every page renders for the administrator. A second one drives the MCP endpoint over real HTTP -
+hand-written JSON-RPC, the session handshake, the per-token tool list and the scope check - because the transport
+is a servlet of its own that MockMvc never reaches.
+
+## Project layout
+
+```
+src/main/java/dev/cogitor/signal
+├── config        AppProperties, SecurityConfig, DotEnvInitializer, BatchConfig, IntegrationConfig
+├── domain        records: MailAccount, MailMessage, VirtualFolder, MailRule, Detection…
+├── repository    MyBatis mapper interfaces, statements in resources/mybatis
+├── mail          PasswordCipher, MailReceiverFactory, MailFlowRegistrar, MailIngestService, EmlStore
+├── detect        MailDetector, DetectorRegistry, RuleDetector, RuleConditionEvaluator, detectors/
+├── batch         ProcessMailJobConfig, readers/writers, JobLaunchService, storage audit
+├── mcp           ApiTokenService, AccessTokenFilter, McpContext, tool/ (DSL, registry, one class per area)
+├── scheduler     ProcessingTrigger, StorageAuditTrigger
+└── web           controllers, forms, query services
+src/main/resources
+├── templates/    layout, dashboard, accounts, folders, rules, processors, messages, jobs, settings (+ settings/mcp)
+├── static/       css/app.css, js/app.js
+└── db/           schema.sql, seed.sql, batch-schema-sqlite.sql
+```
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| `SIGNALBOX_ADMIN_PASSWORD is not set; generated password…` | read the password from the startup log, or set the variable |
+| `.env` present but the login still fails | the run configuration starts in another working directory, so the file is not found; point its working directory at the project root or export the variables |
+| sign-in returns to the form, or answers `403` right after a restart | the page carries the token of the session that rendered it; reload the form and sign in again — the credentials were never the problem |
+| `SIGNALBOX_MASTER_KEY is not set` warning | set a key; passwords encrypted with the ephemeral key are unreadable after a restart |
+| `Unable to decrypt secret (wrong master key?)` | re-enter the account password with the current key |
+| `Unable to register mail flows for account …` | check host/port/security mode and `Test connection` on the account |
+| `Test connection` passes but every poll fails on one mailbox | the test opens the folders the account polls as well; a name the server does not have is reported there, and `accounts_mailboxes` lists the ones it does |
+| Folders stay empty although a detector is enabled | an enabled detector with no default folder classifies nothing; `/processors` marks the row and `processors_list` returns the same notice |
+| Body preview shows a wall of URLs | the message was read before its HTML part was rendered, or it has none; the Formatted tab only appears when a cleaned HTML body exists, and `messages_body` with `part=html` returns the stored part |
+| `SQLITE_BUSY` in the log | lower `hikari.maximum-pool-size`; writes are already serialized |
+| Batch job stays `STARTED` | only one execution runs at a time; wait for it, or check the stale execution in `/jobs` |
+| MCP client gets `401` | no token was presented, or it is unknown, disabled or expired; the token state is on `/settings/mcp`, and `signalbox.mcp.enabled=false` refuses every call |
+| MCP client offers few tools | the token grants few scopes - a client is shown only the tools its own token may call |

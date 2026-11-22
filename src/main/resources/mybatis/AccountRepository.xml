@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.cogitor.signal.repository.AccountRepository">
+
+    <sql id="columns">
+        id, name, protocol, host, port, username, secret_cipher, security, auth_type,
+        mailbox_list, extra_props, poll_interval_sec, read_batch_size, post_action, enabled,
+        last_poll_at, last_success_at, last_error, created_at, updated_at, version
+    </sql>
+
+    <select id="findAll" resultType="dev.cogitor.signal.domain.MailAccount">
+        SELECT <include refid="columns"/>
+        FROM mail_account
+        ORDER BY name
+    </select>
+
+    <select id="findEnabled" resultType="dev.cogitor.signal.domain.MailAccount">
+        SELECT <include refid="columns"/>
+        FROM mail_account
+        WHERE enabled = 1
+        ORDER BY name
+    </select>
+
+    <select id="findById" resultType="dev.cogitor.signal.domain.MailAccount">
+        SELECT <include refid="columns"/>
+        FROM mail_account
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByName" resultType="dev.cogitor.signal.domain.MailAccount">
+        SELECT <include refid="columns"/>
+        FROM mail_account
+        WHERE name = #{name}
+    </select>
+
+    <select id="insert" resultType="long">
+        INSERT INTO mail_account (name, protocol, host, port, username, secret_cipher, security,
+                                  auth_type, mailbox_list, extra_props, poll_interval_sec,
+                                  read_batch_size, post_action, enabled, created_at, updated_at, version)
+        VALUES (#{name}, #{protocol}, #{host}, #{port}, #{username}, #{secretCipher}, #{security},
+                #{authType}, #{mailboxList}, #{extraProps}, #{pollIntervalSec}, #{readBatchSize},
+                #{postAction}, #{enabled}, #{createdAt}, #{updatedAt}, 0)
+        RETURNING id
+    </select>
+
+    <!-- Optimistic locking on version; the row cannot be changed twice in one statement, so a zero
+         row count is the only failure mode the caller has to handle. -->
+    <update id="updateAt">
+        UPDATE mail_account
+        SET name = #{a.name}, protocol = #{a.protocol}, host = #{a.host}, port = #{a.port},
+            username = #{a.username}, secret_cipher = #{a.secretCipher}, security = #{a.security},
+            auth_type = #{a.authType}, mailbox_list = #{a.mailboxList}, extra_props = #{a.extraProps},
+            poll_interval_sec = #{a.pollIntervalSec}, read_batch_size = #{a.readBatchSize},
+            post_action = #{a.postAction}, enabled = #{a.enabled}, updated_at = #{now},
+            version = version + 1
+        WHERE id = #{a.id} AND version = #{a.version}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM mail_account
+        WHERE id = #{id}
+    </delete>
+
+    <update id="markSuccess">
+        UPDATE mail_account
+        SET last_poll_at = #{polledAt}, last_success_at = #{polledAt}, last_error = NULL
+        WHERE id = #{id}
+    </update>
+
+    <update id="markFailure">
+        UPDATE mail_account
+        SET last_poll_at = #{polledAt}, last_error = #{error}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('Job execution')}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('jobs')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="page-head">
+        <div>
+            <h1 class="power-on" th:text="'Job execution #' + ${detail.execution.id}">Job execution</h1>
+            <div class="small text-muted">
+                <span class="mono" th:text="${detail.execution.jobName}">processMailJob</span>
+                <span th:text="'instance ' + ${detail.execution.instanceId}">instance 1</span>
+                <span th:text="' · ' + ${detail.execution.status} + ' · ' + ${detail.execution.duration}">status</span>
+            </div>
+        </div>
+        <a class="btn btn-outline-secondary" th:href="@{/jobs}">Back to jobs</a>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card hoverable reveal h-100">
+                <div class="card-header">Execution</div>
+                <div class="card-body">
+                    <dl class="meta">
+                        <dt>Status</dt>
+                        <dd>
+                            <span class="badge"
+                                  th:classappend="${detail.execution.status == 'COMPLETED'} ? 'ok' : (${detail.execution.status == 'FAILED'} ? 'err' : 'warn')"
+                                  th:text="${detail.execution.status}">COMPLETED</span>
+                        </dd>
+                        <dt>Exit code</dt>
+                        <dd class="mono" th:text="${detail.exitCode}">COMPLETED</dd>
+                        <dt>Created</dt>
+                        <dd th:text="${detail.execution.createdAt ?: '—'}">—</dd>
+                        <dt>Started</dt>
+                        <dd th:text="${detail.execution.startedAt ?: '—'}">—</dd>
+                        <dt>Finished</dt>
+                        <dd th:text="${detail.execution.endedAt ?: '—'}">—</dd>
+                        <dt>Duration</dt>
+                        <dd th:text="${detail.execution.duration ?: '—'}">—</dd>
+                    </dl>
+                    <!-- A completed run may still carry an exit description (the audit writes its summary there). -->
+                    <div class="alert mt-3 mb-0"
+                         th:classappend="${detail.execution.status == 'COMPLETED'} ? 'alert-success' : 'alert-danger'"
+                         th:if="${detail.exitDescription}" th:text="${detail.exitDescription}">exit description</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card hoverable reveal h-100">
+                <div class="card-header">Parameters and failures</div>
+                <div class="card-body">
+                    <div class="table-responsive" th:unless="${#lists.isEmpty(detail.parameters)}">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Value</th>
+                                <th style="width: 110px">Identifying</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="parameter : ${detail.parameters}">
+                                <td class="mono" th:text="${parameter.name}">name</td>
+                                <td class="mono" th:text="${parameter.value}">value</td>
+                                <td>
+                                    <span class="badge ok" th:if="${parameter.identifying}">yes</span>
+                                    <span class="badge soft" th:unless="${parameter.identifying}">no</span>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="small text-muted" th:if="${#lists.isEmpty(detail.parameters)}">No parameters.</p>
+
+                    <h2 class="h6 text-uppercase small">Failures</h2>
+                    <ul class="small mb-0" th:unless="${#lists.isEmpty(detail.failures)}">
+                        <li class="mono" th:each="failure : ${detail.failures}" th:text="${failure}">failure</li>
+                    </ul>
+                    <p class="small text-muted mb-0" th:if="${#lists.isEmpty(detail.failures)}">No failures recorded.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h2 class="reveal mt-4">Steps</h2>
+    <div class="table-responsive reveal">
+        <table class="table table-hover align-middle">
+            <thead>
+            <tr>
+                <th>Step</th>
+                <th style="width: 110px">Status</th>
+                <th class="num" style="width: 80px">Read</th>
+                <th class="num" style="width: 80px">Write</th>
+                <th class="num" style="width: 90px">Commits</th>
+                <th class="num" style="width: 100px">Rollbacks</th>
+                <th class="num" style="width: 80px">Skips</th>
+                <th style="width: 190px">Started</th>
+                <th style="width: 190px">Finished</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="step : ${detail.steps}">
+                <td>
+                    <div th:text="${step.name}">step</div>
+                    <div class="mono small text-muted" th:if="${step.exitDescription}"
+                         th:text="${step.exitDescription}">exit</div>
+                </td>
+                <td>
+                    <span class="badge"
+                          th:classappend="${step.status == 'COMPLETED'} ? 'ok' : (${step.status == 'FAILED'} ? 'err' : 'warn')"
+                          th:text="${step.status}">COMPLETED</span>
+                </td>
+                <td class="num mono" th:text="${step.readCount}">0</td>
+                <td class="num mono" th:text="${step.writeCount}">0</td>
+                <td class="num mono" th:text="${step.commitCount}">0</td>
+                <td class="num mono" th:text="${step.rollbackCount}">0</td>
+                <td class="num">
+                    <span class="mono" th:text="${step.skipCount}">0</span>
+                    <span class="small text-muted" th:if="${step.skipCount > 0}"
+                          th:text="'(' + ${step.readSkips} + '/' + ${step.processSkips} + '/' + ${step.writeSkips} + ')'">(r/p/w)</span>
+                </td>
+                <td class="small text-nowrap" th:text="${step.startedAt ?: '—'}">—</td>
+                <td class="small text-nowrap" th:text="${step.endedAt ?: '—'}">—</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(detail.steps)}">
+                <td colspan="9" class="empty-state">No step executions were recorded for this run.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

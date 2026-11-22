@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('Jobs')}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('jobs')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="page-head">
+        <h1 class="power-on">Job executions</h1>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <form th:action="@{/jobs}" method="get">
+                <select class="form-select form-select-sm w-auto" name="limit" onchange="this.form.submit()">
+                    <option value="10" th:selected="${limit == 10}">10 runs</option>
+                    <option value="25" th:selected="${limit == 25}">25 runs</option>
+                    <option value="50" th:selected="${limit == 50}">50 runs</option>
+                    <option value="100" th:selected="${limit == 100}">100 runs</option>
+                </select>
+            </form>
+            <form th:action="@{/jobs/run}" method="post">
+                <button type="submit" class="btn btn-primary btn-sm btn-glow">Process queue now</button>
+            </form>
+            <form th:action="@{/jobs/audit}" method="post">
+                <button type="submit" class="btn btn-outline-secondary btn-sm">Run storage audit</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="table-responsive reveal">
+        <table class="table table-hover align-middle">
+            <thead>
+            <tr>
+                <th style="width: 160px">Job</th>
+                <th style="width: 110px">Execution</th>
+                <th style="width: 110px">Instance</th>
+                <th style="width: 120px">Status</th>
+                <th style="width: 100px">Exit code</th>
+                <th style="width: 195px">Started</th>
+                <th style="width: 195px">Finished</th>
+                <th style="width: 90px">Duration</th>
+                <th style="width: 80px"></th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="execution : ${executions}">
+                <td class="mono small" th:text="${execution.jobName}">processMailJob</td>
+                <td class="mono" th:text="'#' + ${execution.id}">#1</td>
+                <td class="mono text-muted" th:text="'#' + ${execution.instanceId}">#1</td>
+                <td>
+                    <span class="badge"
+                          th:classappend="${execution.status == 'COMPLETED'} ? 'ok' : (${execution.status == 'FAILED'} ? 'err' : 'warn')"
+                          th:text="${execution.status}">COMPLETED</span>
+                </td>
+                <td class="mono small" th:text="${execution.exitCode}">COMPLETED</td>
+                <td class="small text-nowrap" th:text="${execution.startedAt ?: '—'}">—</td>
+                <td class="small text-nowrap" th:text="${execution.endedAt ?: '—'}">—</td>
+                <td class="small" th:text="${execution.duration}">—</td>
+                <td><a class="small" th:href="@{/jobs/{id}(id=${execution.id})}">details</a></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(executions)}">
+                <td colspan="9" class="empty-state">
+                    No job has run yet. Processing starts automatically when the queue is not empty.
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

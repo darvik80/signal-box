@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title != null} ? ${title} + ' · Signal Box' : 'Signal Box'">Signal Box</title>
+    <!--
+      Bootstrap is packaged inside the application jar and served from /webjars, so the UI needs no
+      internet access. The bundle carries the collapse and dismiss behaviours used below.
+    -->
+    <link rel="stylesheet" th:href="@{/webjars/bootstrap/5.3.8/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <script th:src="@{/webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js}" defer></script>
+    <script th:src="@{/js/app.js}" defer></script>
+</head>
+<body>
+
+<header th:fragment="nav(active)" class="navbar navbar-expand-lg app-bar">
+    <div class="container-fluid">
+        <a class="navbar-brand" th:href="@{/}"><span class="mark"></span>Signal Box</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#app-nav"
+                aria-controls="app-nav" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="app-nav">
+            <ul class="navbar-nav me-auto mb-2 mb-lg-0 flex-lg-row gap-lg-1">
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/}" th:classappend="${active == 'dashboard'} ? 'active' : ''"
+                       th:attr="aria-current=${active == 'dashboard'} ? 'page' : null">Dashboard</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/messages}" th:classappend="${active == 'messages'} ? 'active' : ''"
+                       th:attr="aria-current=${active == 'messages'} ? 'page' : null">Messages</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/folders}" th:classappend="${active == 'folders'} ? 'active' : ''"
+                       th:attr="aria-current=${active == 'folders'} ? 'page' : null">Folders</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/rules}" th:classappend="${active == 'rules'} ? 'active' : ''"
+                       th:attr="aria-current=${active == 'rules'} ? 'page' : null">Rules</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/reports}"
+                       th:classappend="${active == 'reports'} ? 'active' : ''"
+                       th:attr="aria-current=${active == 'reports'} ? 'page' : null">Reports</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/processors}"
+                       th:classappend="${active == 'processors'} ? 'active' : ''"
+                       th:attr="aria-current=${active == 'processors'} ? 'page' : null">Processors</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/accounts}" th:classappend="${active == 'accounts'} ? 'active' : ''"
+                       th:attr="aria-current=${active == 'accounts'} ? 'page' : null">Accounts</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/jobs}" th:classappend="${active == 'jobs'} ? 'active' : ''"
+                       th:attr="aria-current=${active == 'jobs'} ? 'page' : null">Jobs</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/settings}" th:classappend="${active == 'settings'} ? 'active' : ''"
+                       th:attr="aria-current=${active == 'settings'} ? 'page' : null">Settings</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/settings/mcp}" th:classappend="${active == 'mcp'} ? 'active' : ''"
+                       th:attr="aria-current=${active == 'mcp'} ? 'page' : null">MCP</a>
+                </li>
+            </ul>
+            <form th:action="@{/logout}" method="post" class="d-flex">
+                <button type="submit" class="btn btn-outline-secondary btn-sm btn-glow">Sign out</button>
+            </form>
+        </div>
+    </div>
+</header>
+
+<!-- no margin of its own: an empty flash area must not push the page title down -->
+<div th:fragment="flash">
+    <div class="alert alert-success alert-dismissible fade show d-flex align-items-center gap-2 mb-2" role="status"
+         data-auto-dismiss th:if="${message}">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true"
+             class="flex-shrink-0">
+            <circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M4.6 8.2 6.8 10.4l4.6-4.8" stroke="currentColor" stroke-width="1.6" fill="none"
+                  stroke-linecap="round"/>
+        </svg>
+        <span class="flex-grow-1" th:text="${message}">done</span>
+        <button type="button" class="btn-close ms-2" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center gap-2 mb-2" role="alert"
+         th:if="${error}">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true" class="flex-shrink-0">
+            <circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M8 4.4v4.2M8 11.2v.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <span class="flex-grow-1" th:text="${error}">failed</span>
+        <button type="button" class="btn-close ms-2" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+</div>
+
+<!--
+  Every fragment here is defensively null-safe: Thymeleaf evaluates all sibling fragments of the
+  selected one while rendering, so a fragment must not blow up when its parameters are absent.
+-->
+<nav th:fragment="pagination(query, result)"
+     th:if="${result != null and result.totalPages > 1}" aria-label="Message pages"
+     class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+    <span class="small text-muted"
+          th:text="'Page ' + ${result.page} + ' of ' + ${result.totalPages} + ' · ' + ${result.total} + ' message(s)'"></span>
+    <ul class="pagination pagination-sm mb-0">
+        <li class="page-item" th:if="${result.hasPrevious()}">
+            <a class="page-link"
+               th:href="@{'/messages' + ${query} + (${query.isEmpty()} ? '?' : '&') + 'page=' + ${result.page - 1}}">Previous</a>
+        </li>
+        <li class="page-item disabled" th:unless="${result.hasPrevious()}">
+            <span class="page-link">Previous</span>
+        </li>
+        <li class="page-item" th:if="${result.hasNext()}">
+            <a class="page-link"
+               th:href="@{'/messages' + ${query} + (${query.isEmpty()} ? '?' : '&') + 'page=' + ${result.page + 1}}">Next</a>
+        </li>
+        <li class="page-item disabled" th:unless="${result.hasNext()}">
+            <span class="page-link">Next</span>
+        </li>
+    </ul>
+</nav>
+
+</body>
+</html>

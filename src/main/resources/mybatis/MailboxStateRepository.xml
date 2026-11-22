@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.cogitor.signal.repository.MailboxStateRepository">
+
+    <sql id="columns">
+        account_id, mailbox, uid_validity, last_uid, last_poll_at
+    </sql>
+
+    <select id="find" resultType="dev.cogitor.signal.domain.MailboxState">
+        SELECT <include refid="columns"/>
+        FROM mailbox_state
+        WHERE account_id = #{accountId} AND mailbox = #{mailbox}
+    </select>
+
+    <select id="findByAccount" resultType="dev.cogitor.signal.domain.MailboxState">
+        SELECT <include refid="columns"/>
+        FROM mailbox_state
+        WHERE account_id = #{accountId}
+        ORDER BY mailbox
+    </select>
+
+    <insert id="upsert">
+        INSERT INTO mailbox_state (account_id, mailbox, uid_validity, last_uid, last_poll_at)
+        VALUES (#{accountId}, #{mailbox}, #{uidValidity}, #{lastUid}, #{polledAt})
+        ON CONFLICT (account_id, mailbox) DO UPDATE SET
+            uid_validity = excluded.uid_validity,
+            last_uid = COALESCE(excluded.last_uid, mailbox_state.last_uid),
+            last_poll_at = excluded.last_poll_at
+    </insert>
+
+</mapper>

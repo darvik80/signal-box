@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('Folders')}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('folders')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="page-head">
+        <h1 class="power-on">Virtual folders</h1>
+        <a class="btn btn-primary btn-glow" th:href="@{/folders/new}">New folder</a>
+    </div>
+
+    <div class="table-responsive reveal" th:if="${not #lists.isEmpty(folders)}">
+        <table class="table table-hover align-middle">
+            <thead>
+            <tr>
+                <th>Name</th>
+                <th style="width: 200px">Code</th>
+                <th class="num" style="width: 100px">Order</th>
+                <th class="num" style="width: 120px">Messages</th>
+                <th style="width: 190px">Actions</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="folder : ${folders}">
+                <td>
+                    <a th:href="@{/messages(folderId=${folder.id})}" th:text="${folder.name}">Name</a>
+                    <span class="badge soft" th:if="${folder.system}">system</span>
+                    <div class="small text-muted" th:if="${folder.description}" th:text="${folder.description}">description</div>
+                </td>
+                <td class="mono text-muted" th:text="${folder.code}">code</td>
+                <td class="num mono" th:text="${folder.sortOrder}">100</td>
+                <td class="num">
+                    <a class="mono glow-text" th:href="@{/messages(folderId=${folder.id})}"
+                       th:text="${folder.messageCount}">0</a>
+                </td>
+                <td>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-outline-secondary btn-sm" th:href="@{/folders/{id}/edit(id=${folder.id})}">Edit</a>
+                        <form th:action="@{/folders/{id}/delete(id=${folder.id})}" method="post"
+                              th:unless="${folder.system}"
+                              onsubmit="return confirm('Delete this folder? Messages stay, only the link is removed.');">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card reveal" th:if="${#lists.isEmpty(folders)}">
+        <div class="card-body empty-state">
+            No folders yet. <a th:href="@{/folders/new}">Create the first one</a>.
+        </div>
+    </div>
+</main>
+</body>
+</html>

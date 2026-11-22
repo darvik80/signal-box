@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.cogitor.signal.repository.ReportRepository">
+
+    <sql id="columns">
+        id, code, name, enabled, priority, match_mode, link_field, created_at, updated_at
+    </sql>
+
+    <select id="selectAll" resultType="dev.cogitor.signal.repository.ReportRepository$ReportProjection">
+        SELECT <include refid="columns"/>
+        FROM report_definition
+        ORDER BY priority, id
+    </select>
+
+    <select id="selectEnabled" resultType="dev.cogitor.signal.repository.ReportRepository$ReportProjection">
+        SELECT <include refid="columns"/>
+        FROM report_definition
+        WHERE enabled = 1
+        ORDER BY priority, id
+    </select>
+
+    <select id="selectById" resultType="dev.cogitor.signal.repository.ReportRepository$ReportProjection">
+        SELECT <include refid="columns"/>
+        FROM report_definition
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByCode" resultType="dev.cogitor.signal.repository.ReportRepository$ReportProjection">
+        SELECT <include refid="columns"/>
+        FROM report_definition
+        WHERE code = #{code}
+    </select>
+
+    <!--
+      The predicates are the rule language, so they are read as RuleCondition. report_id is aliased to
+      rule_id to land in that record's owning-id component; no reader uses the value.
+    -->
+    <select id="selectAllConditions" resultType="dev.cogitor.signal.domain.RuleCondition">
+        SELECT id, report_id AS rule_id, field, operator, value, case_sensitive, negate, position
+        FROM report_condition
+        ORDER BY report_id, position, id
+    </select>
+
+    <select id="selectAllFields" resultType="dev.cogitor.signal.domain.ReportField">
+        SELECT id, report_id, field_key, label, source, header_name, pattern, group_no, pick,
+               separator, required, position
+        FROM report_field
+        ORDER BY report_id, position, id
+    </select>
+
+    <insert id="insertReport" resultType="long">
+        INSERT INTO report_definition (code, name, enabled, priority, match_mode, link_field,
+                                       created_at, updated_at)
+        VALUES (#{code}, #{name}, #{enabled}, #{priority}, #{matchMode}, #{linkField},
+                #{createdAt}, #{updatedAt})
+        RETURNING id
+    </insert>
+
+    <update id="updateReport">
+        UPDATE report_definition
+        SET code = #{r.code}, name = #{r.name}, enabled = #{r.enabled}, priority = #{r.priority},
+            match_mode = #{r.matchMode}, link_field = #{r.linkField}, updated_at = #{now}
+        WHERE id = #{r.id}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM report_definition
+        WHERE id = #{id}
+    </delete>
+
+    <delete id="deleteConditions">
+        DELETE FROM report_condition
+        WHERE report_id = #{reportId}
+    </delete>
+
+    <!-- The position is the index in the submitted list, not a stored value: the editor order wins. -->
+    <insert id="insertCondition">
+        INSERT INTO report_condition (report_id, field, operator, value, case_sensitive, negate, position)
+        VALUES (#{reportId}, #{c.field}, #{c.operator}, #{c.value}, #{c.caseSensitive}, #{c.negate}, #{position})
+    </insert>
+
+    <delete id="deleteFields">
+        DELETE FROM report_field
+        WHERE report_id = #{reportId}
+    </delete>
+
+    <insert id="insertField">
+        INSERT INTO report_field (report_id, field_key, label, source, header_name, pattern, group_no,
+                                  pick, separator, required, position)
+        VALUES (#{reportId}, #{f.fieldKey}, #{f.label}, #{f.source}, #{f.headerName}, #{f.pattern},
+                #{f.groupNo}, #{f.pick}, #{f.separator}, #{f.required}, #{position})
+    </insert>
+
+</mapper>

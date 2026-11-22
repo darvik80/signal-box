@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('Sign in')}"></head>
+<body class="signin-shell">
+<div class="signin-card power-on">
+    <div class="brand"><span class="mark"></span>Signal Box</div>
+
+    <div class="alert alert-danger py-2" role="alert" th:if="${param.error}">
+        Those credentials did not match. Check the user and the password and try again.
+    </div>
+
+    <form th:action="@{/login}" method="post">
+        <div class="mb-3">
+            <label class="form-label" for="username">User</label>
+            <input class="form-control" type="text" id="username" name="username" autocomplete="username" required>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="password">Password</label>
+            <input class="form-control" type="password" id="password" name="password"
+                   autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-glow w-100">Sign in</button>
+    </form>
+
+    <p class="small text-muted mt-3 mb-0">
+        The password is the value of <span class="mono">SIGNALBOX_ADMIN_PASSWORD</span> in
+        <span class="mono">.env</span>. When it is not set the service generates one and prints it to the log at
+        startup.
+    </p>
+</div>
+</body>
+</html>

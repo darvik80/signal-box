@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('Settings')}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('settings')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="page-head">
+        <h1 class="power-on">Settings</h1>
+        <span class="small text-muted">Read-only view of the effective configuration.</span>
+    </div>
+
+    <div class="row g-3 reveal">
+        <div class="col-6 col-xl-3">
+            <div class="stat-card violet h-100">
+                <div class="stat-value" th:text="${view.received}">0</div>
+                <div class="stat-label">In queue</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="stat-card lime h-100">
+                <div class="stat-value" th:text="${view.processed}">0</div>
+                <div class="stat-label">Processed</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="stat-card rose h-100">
+                <div class="stat-value" th:text="${view.failed}">0</div>
+                <div class="stat-label">Failed</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="stat-card cyan h-100">
+                <div class="stat-value" th:text="${view.storageSize()}">0 B</div>
+                <div class="stat-label">Storage size</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card reveal mt-3">
+        <div class="card-header">Storage</div>
+        <div class="card-body">
+            <dl class="meta">
+                <dt>Storage root</dt>
+                <dd class="mono" th:text="${view.storageRoot}">./data</dd>
+                <dt>Size on disk</dt>
+                <dd th:text="${view.storageSize()}">0 B</dd>
+                <dt>EML files on disk</dt>
+                <dd th:text="${view.emlOnDisk}">0</dd>
+                <dt>Messages with EML</dt>
+                <dd th:text="${view.messagesWithEml}">0</dd>
+            </dl>
+            <div class="form-text">
+                The two EML counters should match. A difference means orphaned files or missing bodies; the storage audit
+                job reports and reconciles them.
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mt-0">
+        <div class="col-lg-6">
+            <div class="card reveal h-100">
+                <div class="card-header">Runtime</div>
+                <div class="card-body">
+                    <dl class="meta">
+                        <dt>Application</dt>
+                        <dd th:text="${view.applicationName}">signal-box</dd>
+                        <dt>Datasource</dt>
+                        <dd class="mono" th:text="${view.datasourceUrl}">jdbc:sqlite:./data/signal-box.db</dd>
+                        <dt>Master key</dt>
+                        <dd>
+                            <span class="badge"
+                                  th:classappend="${view.masterKeyStatus == 'configured'} ? 'ok' : 'warn'"
+                                  th:text="${view.masterKeyStatus}">configured</span>
+                        </dd>
+                        <dt>Admin user</dt>
+                        <dd class="mono" th:text="${view.adminUser}">admin</dd>
+                        <dt>MCP access</dt>
+                        <dd><a th:href="@{/settings/mcp}">Tokens and published tools</a></dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card reveal h-100">
+                <div class="card-header">Processing</div>
+                <div class="card-body">
+                    <dl class="meta">
+                        <dt>Trigger interval</dt>
+                        <dd th:text="${view.triggerInterval}">60s</dd>
+                        <dt>Chunk size</dt>
+                        <dd th:text="${view.chunkSize}">25</dd>
+                        <dt>Body preview limit</dt>
+                        <dd th:text="${view.maxBodyChars} + ' characters'">65536 characters</dd>
+                        <dt>Default poll interval</dt>
+                        <dd th:text="${view.defaultPollInterval}">300s</dd>
+                    </dl>
+                    <div class="form-text">
+                        Values come from <span class="mono">application.yml</span> and the environment; restart the
+                        service to change them.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

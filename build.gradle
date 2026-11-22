@@ -1,0 +1,90 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.1.2'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'dev.cogitor'
+version = '0.0.1-SNAPSHOT'
+description = 'signal-box'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(27)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    // The JDBC variant provides the persisted JobRepository/JobExplorer and the spring.batch.jdbc.* settings.
+    implementation 'org.springframework.boot:spring-boot-starter-batch-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-integration'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-restclient'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.integration:spring-integration-http'
+    implementation 'org.springframework.integration:spring-integration-mail'
+    implementation 'org.eclipse.angus:angus-mail'
+    // The HTML part of a stored message is shown on the message page, so its markup is cleaned first.
+    implementation 'org.jsoup:jsoup:1.24.1'
+    // MCP server: the official Java SDK (Jackson 3 flavour, so it shares the JSON stack of Spring Boot 4).
+    // Its servlet transport is a plain Jakarta HttpServlet, registered next to the UI's DispatcherServlet.
+    implementation 'io.modelcontextprotocol.sdk:mcp:2.2.0'
+    // Bootstrap is packaged inside the jar and served from /webjars, so the UI needs no internet access.
+    implementation 'org.webjars:bootstrap:5.3.8'
+    compileOnly 'org.projectlombok:lombok'
+    runtimeOnly 'org.xerial:sqlite-jdbc'
+    annotationProcessor 'org.projectlombok:lombok'
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+    testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-batch-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-restclient-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.security:spring-security-test'
+    testImplementation 'org.springframework.integration:spring-integration-test'
+    testImplementation 'com.icegreen:greenmail-junit5:2.1.15'
+    testCompileOnly 'org.projectlombok:lombok'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testAnnotationProcessor 'org.projectlombok:lombok'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Spring Boot reads the OS environment, not a .env file, so the local file is applied here. Values left
+// empty are skipped: application.yml falls back to its documented default only when a variable is absent.
+def localEnv = {
+    Map<String, String> values = [:]
+    File dotenv = file('.env')
+    if (dotenv.exists()) {
+        dotenv.readLines('UTF-8').each { String rawLine ->
+            String line = rawLine.trim()
+            int separator = line.indexOf('=')
+            if (separator > 0 && !line.startsWith('#')) {
+                String key = line.substring(0, separator).trim()
+                String value = line.substring(separator + 1).trim()
+                if (value.length() >= 2 && (value.startsWith('"') && value.endsWith('"')
+                        || value.startsWith("'") && value.endsWith("'"))) {
+                    value = value.substring(1, value.length() - 1)
+                }
+                if (!value.isEmpty()) {
+                    values[key] = value
+                }
+            }
+        }
+    }
+    return values
+}
+
+tasks.named('bootRun') {
+    environment localEnv()
+}

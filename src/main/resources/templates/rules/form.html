@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('Rule')}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('rules')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="page-head">
+        <h1 class="power-on" th:text="${edit} ? 'Edit rule' : 'New rule'">New rule</h1>
+        <a class="btn btn-outline-secondary" th:href="@{/rules}">Back to list</a>
+    </div>
+
+    <form class="card reveal" th:action="${edit} ? @{/rules/{id}(id=${form.id})} : @{/rules}"
+          th:object="${form}" method="post">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-8 col-xl-6">
+                    <label class="form-label" for="name">Name</label>
+                    <input class="form-control" type="text" id="name" th:field="*{name}"
+                           placeholder="Invoices from example.com">
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></div>
+                </div>
+                <div class="col-md-4 col-xl-6">
+                    <label class="form-label">State</label>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="enabled" th:field="*{enabled}">
+                        <label class="form-check-label" for="enabled">Rule is active</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+                <div class="col-md-8 col-xl-6">
+                    <label class="form-label" for="matchMode">Match mode</label>
+                    <select class="form-select" id="matchMode" th:field="*{matchMode}">
+                        <option th:each="mode : ${matchModes}" th:value="${mode}" th:text="${mode}">ALL</option>
+                    </select>
+                    <div class="form-text">ALL requires every condition, ANY requires at least one.</div>
+                </div>
+                <div class="col-md-4 col-xl-3">
+                    <label class="form-label" for="priority">Priority</label>
+                    <input class="form-control" type="number" id="priority" th:field="*{priority}" min="0">
+                    <div class="form-text">Lower runs first.</div>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('priority')}"
+                         th:errors="*{priority}"></div>
+                </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+                <div class="col-md-8 col-xl-6">
+                    <label class="form-label" for="targetFolderId">Target folder</label>
+                    <select class="form-select" id="targetFolderId" th:field="*{targetFolderId}">
+                        <option value="">— choose —</option>
+                        <option th:each="folder : ${folders}" th:value="${folder.id}"
+                                th:text="${folder.name}">Folder</option>
+                    </select>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('targetFolderId')}"
+                         th:errors="*{targetFolderId}"></div>
+                </div>
+                <div class="col-md-4 col-xl-6">
+                    <label class="form-label">Pipeline</label>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="stopOnMatch" th:field="*{stopOnMatch}">
+                        <label class="form-check-label" for="stopOnMatch">Stop after this rule matches</label>
+                    </div>
+                </div>
+            </div>
+
+            <hr>
+
+            <h2 class="h5">Conditions</h2>
+            <div class="alert alert-danger py-2" th:if="${#fields.hasErrors('conditions')}"
+                 th:errors="*{conditions}"></div>
+
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th style="width: 190px">Field</th>
+                        <th style="width: 170px">Operator</th>
+                        <th>Value</th>
+                        <th style="width: 60px">Not</th>
+                        <th style="width: 90px">Case</th>
+                        <th style="width: 90px"></th>
+                    </tr>
+                    </thead>
+                    <tbody data-condition-rows>
+                    <tr th:each="row, stat : *{conditions}">
+                        <td>
+                            <select class="form-select form-select-sm"
+                                    th:field="*{conditions[__${stat.index}__].field}">
+                                <option th:each="field : ${fields}" th:value="${field}" th:text="${field}">SUBJECT</option>
+                            </select>
+                        </td>
+                        <td>
+                            <select class="form-select form-select-sm"
+                                    th:field="*{conditions[__${stat.index}__].operator}">
+                                <option th:each="operator : ${operators}" th:value="${operator}"
+                                        th:text="${operator}">CONTAINS</option>
+                            </select>
+                        </td>
+                        <td>
+                            <input class="form-control form-control-sm" type="text"
+                                   th:field="*{conditions[__${stat.index}__].value}">
+                        </td>
+                        <td>
+                            <div class="form-check m-0">
+                                <input class="form-check-input mt-0" type="checkbox"
+                                       th:field="*{conditions[__${stat.index}__].negate}"
+                                       aria-label="Invert condition">
+                            </div>
+                        </td>
+                        <td>
+                            <div class="form-check m-0">
+                                <input class="form-check-input mt-0" type="checkbox"
+                                       th:field="*{conditions[__${stat.index}__].caseSensitive}">
+                            </div>
+                        </td>
+                        <td>
+                            <button type="button" class="btn btn-outline-danger btn-sm" data-remove-condition>Remove
+                            </button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-add-condition>Add condition</button>
+                <button type="submit" class="btn btn-primary btn-glow"
+                        th:text="${edit} ? 'Save changes' : 'Create rule'">Create
+                </button>
+                <a class="btn btn-outline-secondary" th:href="@{/rules}">Cancel</a>
+            </div>
+            <div class="form-text">
+                ANY_HEADER expects <span class="mono">Header-Name: value</span>. SIZE is in bytes, ATTACHMENT_COUNT is a
+                number, HAS_HTML takes <span class="mono">true</span> or <span class="mono">false</span>.
+                <span class="mono">Not</span> inverts one condition, so <span class="mono">FROM_DOMAIN</span> +
+                <span class="mono">NOT</span> + <span class="mono">CONTAINS newsletters.</span> excludes them; an
+                inverted condition on a missing field matches.
+            </div>
+        </div>
+    </form>
+
+    <div class="card reveal mt-3" th:if="${edit}">
+        <div class="card-header">Test this rule</div>
+        <div class="card-body">
+            <p class="small text-muted">Runs the stored rule against the EML of an existing message.</p>
+            <form th:action="@{/rules/{id}/test(id=${form.id})}" method="post" class="d-flex flex-wrap gap-2">
+                <input class="form-control form-control-sm" type="number" name="messageId" min="1"
+                       placeholder="Message id" th:value="${testedMessageId}" style="max-width: 180px">
+                <button type="submit" class="btn btn-primary btn-sm btn-glow">Run test</button>
+            </form>
+
+            <div th:if="${testResult}" class="mt-4">
+                <div class="alert" th:classappend="${testResult.matched} ? 'alert-success' : 'alert-danger'"
+                     th:text="${testResult.summary}">summary</div>
+                <div class="table-responsive" th:if="${not #lists.isEmpty(testResult.conditions)}">
+                    <table class="table table-sm align-middle">
+                        <thead>
+                        <tr>
+                            <th>Field</th>
+                            <th>Operator</th>
+                            <th>Value</th>
+                            <th>Inverted</th>
+                            <th>Result</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="condition : ${testResult.conditions}">
+                            <td class="mono" th:text="${condition.field}">SUBJECT</td>
+                            <td class="mono" th:text="${condition.operator}">CONTAINS</td>
+                            <td class="mono" th:text="${condition.value}">value</td>
+                            <td class="mono" th:text="${condition.negate} ? 'NOT' : '-'">-</td>
+                            <td>
+                                <span class="badge ok" th:if="${condition.matched}">match</span>
+                                <span class="badge soft" th:unless="${condition.matched}">no match</span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card reveal mt-3" th:if="${edit}">
+        <div class="card-header">Change history</div>
+        <div class="card-body">
+            <p class="small text-muted">
+                Every save leaves a snapshot of the rule as it was, so a folder assignment made months ago can
+                still be explained. The definition is stored as text and is never rewritten by a later edit.
+            </p>
+            <div class="table-responsive" th:if="${not #lists.isEmpty(revisions)}">
+                <table class="table table-sm align-middle">
+                    <thead>
+                    <tr>
+                        <th style="width: 190px">When</th>
+                        <th style="width: 95px">Action</th>
+                        <th>Definition</th>
+                        <th style="width: 140px">Folder</th>
+                        <th style="width: 70px">Stop</th>
+                        <th style="width: 70px">State</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="revision : ${revisions}">
+                        <td class="small text-muted text-nowrap"
+                            th:text="${revision.createdAt}">2026-01-01T00:00:00Z</td>
+                        <td><span class="badge soft" th:text="${revision.action}">UPDATED</span></td>
+                        <td class="mono small">
+                            <span th:text="${revision.matchMode}">ALL</span>
+                            <span th:text="${revision.definition}">SUBJECT CONTAINS invoice</span>
+                        </td>
+                        <td class="small" th:text="${folderNames.get(revision.targetFolderId)} ?: '—'">Folder</td>
+                        <td class="small" th:text="${revision.stopOnMatch} ? 'yes' : 'no'">no</td>
+                        <td>
+                            <span class="badge ok" th:if="${revision.enabled}">on</span>
+                            <span class="badge soft" th:unless="${revision.enabled}">off</span>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-muted mb-0" th:if="${#lists.isEmpty(revisions)}">
+                This rule was saved before the history existed.
+            </p>
+        </div>
+    </div>
+
+    <template id="condition-row-template">
+        <tr>
+            <td>
+                <select class="form-select form-select-sm" name="conditions[__INDEX__].field">
+                    <option th:each="field : ${fields}" th:value="${field}" th:text="${field}">SUBJECT</option>
+                </select>
+            </td>
+            <td>
+                <select class="form-select form-select-sm" name="conditions[__INDEX__].operator">
+                    <option th:each="operator : ${operators}" th:value="${operator}"
+                            th:text="${operator}">CONTAINS</option>
+                </select>
+            </td>
+            <td>
+                <input class="form-control form-control-sm" type="text" name="conditions[__INDEX__].value">
+            </td>
+            <td>
+                <div class="form-check m-0">
+                    <input class="form-check-input mt-0" type="checkbox" name="conditions[__INDEX__].negate"
+                           aria-label="Invert condition">
+                </div>
+            </td>
+            <td>
+                <div class="form-check m-0">
+                    <input class="form-check-input mt-0" type="checkbox" name="conditions[__INDEX__].caseSensitive">
+                </div>
+            </td>
+            <td>
+                <button type="button" class="btn btn-outline-danger btn-sm" data-remove-condition>Remove</button>
+            </td>
+        </tr>
+    </template>
+</main>
+</body>
+</html>

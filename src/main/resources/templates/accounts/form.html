@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('Account')}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('accounts')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="page-head">
+        <h1 class="power-on" th:text="${edit} ? 'Edit account' : 'New account'">New account</h1>
+        <a class="btn btn-outline-secondary" th:href="@{/accounts}">Back to list</a>
+    </div>
+
+    <form class="card reveal" th:action="${edit} ? @{/accounts/{id}(id=${form.id})} : @{/accounts}"
+          th:object="${form}" method="post">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-8 col-xl-6">
+                    <label class="form-label" for="name">Name</label>
+                    <input class="form-control" type="text" id="name" th:field="*{name}" placeholder="work-imap">
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></div>
+                </div>
+                <div class="col-md-4 col-xl-6">
+                    <label class="form-label">Polling</label>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="enabled" th:field="*{enabled}">
+                        <label class="form-check-label" for="enabled">Poll this account in the background</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label" for="protocol">Protocol</label>
+                    <select class="form-select" id="protocol" th:field="*{protocol}">
+                        <option th:each="value : ${protocols}" th:value="${value}" th:text="${value}">IMAP</option>
+                    </select>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('protocol')}"
+                         th:errors="*{protocol}"></div>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label" for="security">Security</label>
+                    <select class="form-select" id="security" th:field="*{security}">
+                        <option th:each="value : ${securityModes}" th:value="${value}" th:text="${value}">SSL</option>
+                    </select>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('security')}"
+                         th:errors="*{security}"></div>
+                </div>
+                <div class="col-md-8 col-xl-4">
+                    <label class="form-label" for="host">Host</label>
+                    <input class="form-control" type="text" id="host" th:field="*{host}" placeholder="imap.example.com">
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('host')}" th:errors="*{host}"></div>
+                </div>
+                <div class="col-md-4 col-xl-2">
+                    <label class="form-label" for="port">Port</label>
+                    <input class="form-control" type="number" id="port" th:field="*{port}" min="1" max="65535">
+                    <div class="form-text">Leave empty to use the protocol default.</div>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('port')}" th:errors="*{port}"></div>
+                </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+                <div class="col-md-8 col-xl-6">
+                    <label class="form-label" for="username">Username</label>
+                    <input class="form-control" type="text" id="username" th:field="*{username}" autocomplete="off">
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('username')}"
+                         th:errors="*{username}"></div>
+                </div>
+                <div class="col-md-4 col-xl-6">
+                    <label class="form-label" for="password">Password</label>
+                    <input class="form-control" type="password" id="password" th:field="*{password}"
+                           autocomplete="new-password">
+                    <div class="form-text"
+                         th:text="${edit} ? 'Leave blank to keep the stored password.' : 'Stored encrypted with AES-256-GCM.'"></div>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('password')}"
+                         th:errors="*{password}"></div>
+                </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+                <div class="col-12">
+                    <label class="form-label" for="mailboxList">Mailboxes</label>
+                    <input class="form-control" type="text" id="mailboxList" th:field="*{mailboxList}"
+                           placeholder="INBOX, Archive">
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('mailboxList')}"
+                         th:errors="*{mailboxList}"></div>
+                    <div class="form-text">Comma separated IMAP folders; empty means INBOX only. POP3 always uses INBOX.
+                        <em>Test connection</em> opens every folder listed here and names the ones the server refuses.
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+                <div class="col-md-6 col-xl-4">
+                    <label class="form-label" for="pollIntervalSec">Poll interval (seconds)</label>
+                    <input class="form-control" type="number" id="pollIntervalSec" th:field="*{pollIntervalSec}" min="30">
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('pollIntervalSec')}"
+                         th:errors="*{pollIntervalSec}"></div>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label" for="readBatchSize">Messages per poll</label>
+                    <input class="form-control" type="number" id="readBatchSize" th:field="*{readBatchSize}" min="1"
+                           max="1000">
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('readBatchSize')}"
+                         th:errors="*{readBatchSize}"></div>
+                </div>
+                <div class="col-md-6 col-xl-5">
+                    <label class="form-label" for="postAction">After fetching</label>
+                    <select class="form-select" id="postAction" th:field="*{postAction}">
+                        <option th:each="value : ${postActions}" th:value="${value}" th:text="${value}">KEEP</option>
+                    </select>
+                    <div class="form-text">
+                        KEEP leaves the server untouched, MARK_SEEN flags fetched messages, DELETE removes them.
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+                <div class="col-12">
+                    <label class="form-label" for="extraProps">Extra JavaMail properties (JSON)</label>
+                    <textarea class="form-control" id="extraProps" th:field="*{extraProps}" rows="4"></textarea>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('extraProps')}"
+                         th:errors="*{extraProps}"></div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+                <button type="submit" class="btn btn-primary btn-glow"
+                        th:text="${edit} ? 'Save changes' : 'Create account'">Create
+                </button>
+                <a class="btn btn-outline-secondary" th:href="@{/accounts}">Cancel</a>
+            </div>
+        </div>
+    </form>
+</main>
+</body>
+</html>

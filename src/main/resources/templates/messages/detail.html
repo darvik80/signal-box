@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('Message')}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('messages')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="page-head">
+        <div>
+            <h1 class="power-on" th:text="${detail.message.subject == null ? '(no subject)' : detail.message.subject}">Subject</h1>
+            <div class="small text-muted">
+                <span class="mono" th:text="'#' + ${detail.message.id}">#1</span>
+                <span th:text="' · ' + ${detail.message.receivedAt}">· received</span>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-secondary btn-sm" th:href="@{/messages}">Back to list</a>
+            <a class="btn btn-outline-primary btn-sm" th:if="${detail.emlStored}"
+               th:href="@{/messages/{id}/eml(id=${detail.message.id})}">Download EML</a>
+            <form th:action="@{/messages/{id}/reprocess(id=${detail.message.id})}" method="post">
+                <button type="submit" class="btn btn-primary btn-sm btn-glow">Reprocess</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card hoverable reveal h-100">
+                <div class="card-header">Headers</div>
+                <div class="card-body">
+                    <dl class="meta">
+                        <dt>From</dt>
+                        <dd>
+                            <span th:if="${detail.message.fromName}" th:text="${detail.message.fromName}">Name</span>
+                            <span class="mono" th:text="${detail.message.fromAddr}">from@example.com</span>
+                        </dd>
+                        <dt>To</dt>
+                        <dd class="mono" th:text="${detail.message.toAddrs}">to@example.com</dd>
+                        <dt>Cc</dt>
+                        <dd class="mono" th:text="${detail.message.ccAddrs ?: '—'}">—</dd>
+                        <dt>Message-Id</dt>
+                        <dd class="mono" th:text="${detail.message.rfcMessageId ?: '—'}">—</dd>
+                        <dt>Sent</dt>
+                        <dd th:text="${detail.message.sentAt ?: '—'}">—</dd>
+                        <dt>Received</dt>
+                        <dd th:text="${detail.message.receivedAt}">—</dd>
+                        <dt>Account / mailbox</dt>
+                        <dd>
+                            <span th:text="'#' + ${detail.message.accountId}">#1</span>
+                            <span class="mono text-muted" th:text="${detail.message.mailbox}">INBOX</span>
+                            <span class="mono text-muted" th:if="${detail.message.imapUid != null}"
+                                  th:text="'uid ' + ${detail.message.imapUid}">uid 1</span>
+                        </dd>
+                        <dt>Size</dt>
+                        <dd th:text="${detail.message.sizeBytes} + ' B'">0 B</dd>
+                        <dt>State</dt>
+                        <dd><span class="badge"
+                                  th:classappend="${detail.message.state.name() == 'PROCESSED'} ? 'ok' : (${detail.message.state.name() == 'FAILED'} ? 'err' : 'warn')"
+                                  th:text="${detail.message.state}">RECEIVED</span></dd>
+                        <dt>Processed at</dt>
+                        <dd th:text="${detail.message.processedAt ?: '—'}">—</dd>
+                        <dt>Job execution</dt>
+                        <dd>
+                            <a th:if="${detail.message.jobExecutionId != null}"
+                               th:href="@{/jobs/{id}(id=${detail.message.jobExecutionId})}"
+                               th:text="'#' + ${detail.message.jobExecutionId}">#1</a>
+                            <span th:unless="${detail.message.jobExecutionId != null}">—</span>
+                        </dd>
+                        <dt>Storage path</dt>
+                        <dd class="mono" th:text="${detail.message.emlPath ?: '—'}">—</dd>
+                    </dl>
+                    <div class="alert alert-danger mb-0 mt-3" th:if="${detail.message.error}"
+                         th:text="${detail.message.error}">error</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card hoverable reveal h-100">
+                <div class="card-header">Triage</div>
+                <div class="card-body">
+                    <form th:action="@{/messages/{id}/review(id=${detail.message.id})}" method="post" class="mb-3">
+                        <label class="form-label" for="review-status">Review status</label>
+                        <div class="input-group">
+                            <select class="form-select" id="review-status" name="status">
+                                <option th:each="option : ${reviewStatuses}" th:value="${option}"
+                                        th:selected="${detail.message.reviewStatus == option}"
+                                        th:text="${option}">NEW</option>
+                            </select>
+                            <button type="submit" class="btn btn-primary btn-glow">Save</button>
+                        </div>
+                    </form>
+
+                    <h2 class="h6 text-uppercase small">Folders</h2>
+                    <p class="small text-muted mb-3" th:if="${#lists.isEmpty(detail.folders)}">Not classified yet.</p>
+                    <div class="table-responsive mb-3" th:unless="${#lists.isEmpty(detail.folders)}">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                            <tr>
+                                <th>Folder</th>
+                                <th>Source</th>
+                                <th>Reason</th>
+                                <th style="width: 90px"></th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="link : ${detail.folders}">
+                                <td>
+                                    <a th:href="@{/messages(folderId=${link.folderId})}" th:text="${link.name}">folder</a>
+                                    <span class="mono text-muted small" th:text="${link.code}">code</span>
+                                </td>
+                                <td class="mono small" th:text="${link.source}">DETECTOR</td>
+                                <td class="small" th:text="${link.reason}">reason</td>
+                                <td>
+                                    <form th:action="@{/messages/{id}/folders/{folderId}/delete(id=${detail.message.id},folderId=${link.folderId})}"
+                                          method="post">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Remove</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <form th:action="@{/messages/{id}/folders(id=${detail.message.id})}" method="post" class="mb-4">
+                        <label class="form-label" for="assign-folder">Assign another folder</label>
+                        <div class="input-group">
+                            <select class="form-select" id="assign-folder" name="folderId">
+                                <option th:each="folder : ${folders}" th:value="${folder.id}"
+                                        th:text="${folder.name}">Folder</option>
+                            </select>
+                            <button type="submit" class="btn btn-outline-primary">Assign</button>
+                        </div>
+                    </form>
+
+                    <h2 class="h6 text-uppercase small">Attachments</h2>
+                    <p class="small text-muted mb-0" th:if="${#lists.isEmpty(detail.attachments)}">No attachments.</p>
+                    <ul class="list-group list-group-flush small" th:unless="${#lists.isEmpty(detail.attachments)}">
+                        <li class="list-group-item px-0" th:each="attachment, stat : ${detail.attachments}">
+                            <a th:href="@{/messages/{id}/attachments/{index}(id=${detail.message.id},index=${stat.index})}"
+                               th:text="${attachment.fileName ?: ('attachment-' + stat.index)}">file</a>
+                            <span class="mono text-muted"
+                                  th:text="${attachment.contentType} + ' · ' + ${attachment.size} + ' B'">type</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card reveal mt-3">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <span>Body preview</span>
+            <span class="badge accent" th:if="${detail.htmlBody}">html + text</span>
+            <ul class="nav nav-pills gap-1 ms-auto small" role="tablist" th:if="${detail.hasHtmlPreview()}">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="body-formatted-tab" data-bs-toggle="tab"
+                            data-bs-target="#body-formatted" type="button" role="tab" aria-controls="body-formatted"
+                            aria-selected="true">Formatted</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="body-plain-tab" data-bs-toggle="tab" data-bs-target="#body-plain"
+                            type="button" role="tab" aria-controls="body-plain" aria-selected="false">Plain text</button>
+                </li>
+            </ul>
+        </div>
+        <div class="card-body">
+            <div class="alert alert-danger" th:if="${not detail.emlStored}">
+                The stored EML file is missing, so the body cannot be shown. Run the storage audit to reconcile disk and
+                database.
+            </div>
+            <div class="tab-content" th:if="${detail.hasHtmlPreview()}">
+                <div class="tab-pane fade show active" id="body-formatted" role="tabpanel"
+                     aria-labelledby="body-formatted-tab">
+                    <div class="mail-body" th:utext="${detail.htmlPreview}"></div>
+                    <p class="small text-muted mt-2 mb-0">
+                        Cleaned markup: the scripts, style sheets and forms of the message are removed, and its
+                        inline images are served from this application.
+                    </p>
+                </div>
+                <div class="tab-pane fade" id="body-plain" role="tabpanel" aria-labelledby="body-plain-tab">
+                    <p class="small text-muted" th:if="${detail.noPreview()}">No plain-text body found.</p>
+                    <pre class="preview mb-0" th:if="${not detail.noPreview()}" th:text="${detail.previewText}">body</pre>
+                </div>
+            </div>
+            <th:block th:unless="${detail.hasHtmlPreview()}">
+                <p class="small text-muted" th:if="${detail.noPreview() and detail.emlStored}">No plain-text body found.</p>
+                <pre class="preview mb-0" th:if="${not detail.noPreview()}" th:text="${detail.previewText}">body</pre>
+            </th:block>
+        </div>
+    </div>
+
+    <div class="card reveal mt-3">
+        <div class="card-header">Processing history</div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                    <tr>
+                        <th style="width: 120px">Stage</th>
+                        <th>Reference</th>
+                        <th style="width: 90px">Matched</th>
+                        <th>Reason</th>
+                        <th style="width: 180px">Folder</th>
+                        <th style="width: 190px">When</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="event : ${detail.events}">
+                        <td class="mono" th:text="${event.stage}">DETECTOR</td>
+                        <td class="mono" th:text="${event.refKey}">key</td>
+                        <td>
+                            <span class="badge ok" th:if="${event.matched}">yes</span>
+                            <span class="badge soft" th:unless="${event.matched}">no</span>
+                        </td>
+                        <td class="small" th:text="${event.reason}">reason</td>
+                        <td class="small" th:text="${event.folderName ?: '—'}">—</td>
+                        <td class="small text-muted" th:text="${event.createdAt}">—</td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(detail.events)}">
+                        <td colspan="6" class="empty-state">This message has not been through the pipeline yet.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

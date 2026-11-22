@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.cogitor.signal.repository.MessageRepository">
+
+    <sql id="columns">
+        id, account_id, mailbox, uid_validity, imap_uid, rfc_message_id, dedupe_key, subject,
+        from_addr, from_name, to_addrs, cc_addrs, sent_at, received_at, size_bytes,
+        attachment_count, eml_path, state, review_status, matched_summary, job_execution_id,
+        error, created_at, processed_at, updated_at
+    </sql>
+
+    <!-- Shared by the page query and its count so the two can never disagree about the filter. -->
+    <sql id="browserFilter">
+        <where>
+            <if test="folderId != null">
+                AND EXISTS (SELECT 1 FROM mail_message_folder f
+                            WHERE f.message_id = m.id AND f.folder_id = #{folderId})
+            </if>
+            <if test="accountId != null">AND m.account_id = #{accountId}</if>
+            <if test="state != null">AND m.state = #{state}</if>
+            <if test="reviewStatus != null">AND m.review_status = #{reviewStatus}</if>
+            <if test="senderNeedle != null">
+                AND (LOWER(m.from_addr) LIKE '%' || #{senderNeedle} || '%'
+                     OR LOWER(m.from_name) LIKE '%' || #{senderNeedle} || '%')
+            </if>
+            <if test="subjectNeedle != null">AND LOWER(m.subject) LIKE '%' || #{subjectNeedle} || '%'</if>
+            <if test="since != null">AND m.received_at &gt;= #{since}</if>
+            <if test="until != null">AND m.received_at &lt;= #{until}</if>
+        </where>
+    </sql>
+
+    <select id="insertAt" resultType="long">
+        INSERT INTO mail_message (account_id, mailbox, uid_validity, imap_uid, rfc_message_id,
+                                  dedupe_key, subject, from_addr, from_name, to_addrs, cc_addrs,
+                                  sent_at, received_at, size_bytes, attachment_count, eml_path,
+                                  state, review_status, created_at, updated_at)
+        VALUES (#{m.accountId}, #{m.mailbox}, #{m.uidValidity}, #{m.imapUid}, #{m.rfcMessageId},
+                #{m.dedupeKey}, #{m.subject}, #{m.fromAddr}, #{m.fromName}, #{m.toAddrs}, #{m.ccAddrs},
+                #{m.sentAt}, #{m.receivedAt}, #{m.sizeBytes}, #{m.attachmentCount}, #{m.emlPath},
+                'RECEIVED', 'NEW', #{now}, #{now})
+        RETURNING id
+    </select>
+
+    <select id="dedupeExists" resultType="boolean">
+        SELECT COUNT(*) &gt; 0
+        FROM mail_message
+        WHERE account_id = #{accountId} AND dedupe_key = #{key}
+    </select>
+
+    <select id="findById" resultType="dev.cogitor.signal.domain.MailMessage">
+        SELECT <include refid="columns"/>
+        FROM mail_message m
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectPage" resultType="dev.cogitor.signal.domain.MailMessage">
+        SELECT <include refid="columns"/>
+        FROM mail_message m
+        <include refid="browserFilter"/>
+        ORDER BY received_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countMatching" resultType="long">
+        SELECT COUNT(*)
+        FROM mail_message m
+        <include refid="browserFilter"/>
+    </select>
+
+    <!-- Same filter as the browser page, so "reprocess everything I am looking at" means exactly that. -->
+    <select id="selectIdsMatching" resultType="long">
+        SELECT m.id
+        FROM mail_message m
+        <include refid="browserFilter"/>
+        ORDER BY m.received_at DESC, m.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- Keyset pagination for the batch reader: state = RECEIVED and id &gt; afterId. Updating rows while
+         the job runs does not disturb the window. -->
+    <select id="selectReceivedAfter" resultType="dev.cogitor.signal.domain.MailMessage">
+        SELECT <include refid="columns"/>
+        FROM mail_message m
+        WHERE state = 'RECEIVED'
+          <if test="accountId != null">AND account_id = #{accountId}</if>
+          AND id &gt; #{afterId}
+        ORDER BY id
+        LIMIT #{limit}
+    </select>
+
+    <select id="countByState" resultType="long">
+        SELECT COUNT(*)
+        FROM mail_message
+        WHERE state = #{state}
+    </select>
+
+    <select id="selectStateCounts" resultType="dev.cogitor.signal.repository.MessageRepository$StateCount">
+        SELECT state, COUNT(*) AS total
+        FROM mail_message
+        GROUP BY state
+    </select>
+
+    <select id="selectReviewStatusCounts"
+            resultType="dev.cogitor.signal.repository.MessageRepository$ReviewStatusCount">
+        SELECT review_status, COUNT(*) AS total
+        FROM mail_message
+        GROUP BY review_status
+    </select>
+
+    <update id="applyProcessed">
+        UPDATE mail_message
+        SET state = 'PROCESSED', matched_summary = #{summary}, job_execution_id = #{executionId},
+            error = NULL, processed_at = #{now}, updated_at = #{now}
+        WHERE id = #{id}
+    </update>
+
+    <update id="applyFailed">
+        UPDATE mail_message
+        SET state = 'FAILED', error = #{error}, processed_at = #{now}, updated_at = #{now}
+        WHERE id = #{id}
+    </update>
+
+    <update id="applyReviewStatus">
+        UPDATE mail_message
+        SET review_status = #{status}, updated_at = #{now}
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <update id="applyReprocess">
+        UPDATE mail_message
+        SET state = 'RECEIVED', error = NULL, processed_at = NULL, updated_at = #{now}
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <select id="allEmlPaths" resultType="string">
+        SELECT eml_path
+        FROM mail_message
+    </select>
+
+    <select id="findIdsMissingEml" resultType="long">
+        SELECT id
+        FROM mail_message
+        WHERE eml_path IS NULL OR eml_path = ''
+    </select>
+
+</mapper>

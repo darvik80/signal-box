@@ -1,0 +1,3 @@
+# Intentionally empty: Signal Box is a single local process (SQLite plus the ./data directory).
+# Add services here only if you decide to containerise it.
+services: { }

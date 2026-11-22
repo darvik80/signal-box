@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.cogitor.signal.repository.MessageFolderRepository">
+
+    <!-- Re-assigning the same folder is a no-op instead of a constraint violation. -->
+    <insert id="insertLink">
+        INSERT INTO mail_message_folder (message_id, folder_id, source, confidence, reason, added_at)
+        VALUES (#{messageId}, #{folderId}, #{source}, #{confidence}, #{reason}, #{now})
+        ON CONFLICT (message_id, folder_id) DO NOTHING
+    </insert>
+
+    <delete id="remove">
+        DELETE FROM mail_message_folder
+        WHERE message_id = #{messageId} AND folder_id = #{folderId}
+    </delete>
+
+    <select id="findByMessage" resultType="dev.cogitor.signal.repository.MessageFolderRepository$FolderLink">
+        SELECT f.folder_id, v.code, v.name, f.source, f.reason
+        FROM mail_message_folder f
+        JOIN virtual_folder v ON v.id = f.folder_id
+        WHERE f.message_id = #{messageId}
+        ORDER BY v.sort_order, v.name
+    </select>
+
+    <select id="selectForMessages"
+            resultType="dev.cogitor.signal.repository.MessageFolderRepository$MessageFolderRow">
+        SELECT f.message_id, f.folder_id, v.code, v.name, f.source, f.reason
+        FROM mail_message_folder f
+        JOIN virtual_folder v ON v.id = f.folder_id
+        WHERE f.message_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY v.sort_order, v.name
+    </select>
+
+</mapper>

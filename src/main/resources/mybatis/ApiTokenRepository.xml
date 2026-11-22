@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.cogitor.signal.repository.ApiTokenRepository">
+
+    <sql id="columns">
+        id, name, token_hash, token_prefix, scopes, enabled, expires_at, last_used_at, created_at
+    </sql>
+
+    <select id="findAll" resultType="dev.cogitor.signal.domain.ApiToken">
+        SELECT <include refid="columns"/>
+        FROM api_token
+        ORDER BY name
+    </select>
+
+    <select id="findById" resultType="dev.cogitor.signal.domain.ApiToken">
+        SELECT <include refid="columns"/>
+        FROM api_token
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByName" resultType="dev.cogitor.signal.domain.ApiToken">
+        SELECT <include refid="columns"/>
+        FROM api_token
+        WHERE name = #{name}
+    </select>
+
+    <!-- The lookup of every authenticated request: the caller hashes the presented secret, so the plain
+         token never reaches the database. -->
+    <select id="findByHash" resultType="dev.cogitor.signal.domain.ApiToken">
+        SELECT <include refid="columns"/>
+        FROM api_token
+        WHERE token_hash = #{tokenHash}
+    </select>
+
+    <select id="insert" resultType="long">
+        INSERT INTO api_token (name, token_hash, token_prefix, scopes, enabled, expires_at, created_at)
+        VALUES (#{name}, #{tokenHash}, #{tokenPrefix}, #{scopes}, #{enabled}, #{expiresAt}, #{createdAt})
+        RETURNING id
+    </select>
+
+    <update id="update">
+        UPDATE api_token
+        SET name = #{t.name}, scopes = #{t.scopes}, enabled = #{t.enabled}, expires_at = #{t.expiresAt}
+        WHERE id = #{t.id}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM api_token
+        WHERE id = #{id}
+    </delete>
+
+    <update id="markUsed">
+        UPDATE api_token
+        SET last_used_at = #{usedAt}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

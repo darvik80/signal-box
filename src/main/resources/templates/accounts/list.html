@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('Accounts')}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('accounts')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="page-head">
+        <h1 class="power-on">Mail accounts</h1>
+        <a class="btn btn-primary btn-glow" th:href="@{/accounts/new}">New account</a>
+    </div>
+
+    <div class="table-responsive reveal" th:if="${not #lists.isEmpty(accounts)}">
+        <table class="table table-hover align-middle">
+            <thead>
+            <tr>
+                <th>Name</th>
+                <th style="width: 230px">Server</th>
+                <th style="width: 140px">Mailboxes</th>
+                <th style="width: 130px">Polling</th>
+                <th style="width: 200px">Last poll</th>
+                <th style="width: 400px">Actions</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="account : ${accounts}">
+                <td>
+                    <strong th:text="${account.name}">name</strong>
+                    <div class="small text-muted" th:text="${account.username}">user</div>
+                    <div class="small" th:if="${account.lastError}">
+                        <span class="badge err">error</span>
+                        <span th:text="${account.lastError}">error text</span>
+                    </div>
+                </td>
+                <td class="small">
+                    <div>
+                        <span class="badge accent" th:text="${account.protocol}">IMAP</span>
+                        <span class="badge soft" th:text="${account.security}">SSL</span>
+                    </div>
+                    <div class="mono" th:text="${account.host} + ':' + ${account.port}">host:port</div>
+                    <div class="text-muted" th:text="${account.postAction}">KEEP</div>
+                </td>
+                <td class="small">
+                    <span class="badge soft" th:each="mailbox : ${account.mailboxes()}" th:text="${mailbox}">INBOX</span>
+                </td>
+                <td>
+                    <span class="badge ok" th:if="${account.enabled}">enabled</span>
+                    <span class="badge warn" th:unless="${account.enabled}">disabled</span>
+                    <div class="small text-muted" th:text="'every ' + ${account.pollIntervalSec} + 's'">every 300s</div>
+                </td>
+                <td class="small text-muted text-nowrap">
+                    <div th:text="${account.lastPollAt != null ? account.lastPollAt : 'never'}">never</div>
+                    <div th:if="${account.lastSuccessAt}" th:text="'ok ' + ${account.lastSuccessAt}">ok</div>
+                </td>
+                <td>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-outline-secondary btn-sm"
+                           th:href="@{/accounts/{id}/edit(id=${account.id})}">Edit</a>
+                        <form th:action="@{/accounts/{id}/toggle(id=${account.id})}" method="post">
+                            <button type="submit" class="btn btn-outline-primary btn-sm"
+                                    th:text="${account.enabled} ? 'Disable' : 'Enable'">Disable</button>
+                        </form>
+                        <form th:action="@{/accounts/{id}/poll(id=${account.id})}" method="post">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Poll now</button>
+                        </form>
+                        <form th:action="@{/accounts/{id}/test(id=${account.id})}" method="post">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Test</button>
+                        </form>
+                        <form th:action="@{/accounts/{id}/delete(id=${account.id})}" method="post"
+                              onsubmit="return confirm('Delete this account and all of its messages?');">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card reveal" th:if="${#lists.isEmpty(accounts)}">
+        <div class="card-body empty-state">
+            No accounts configured yet. <a th:href="@{/accounts/new}">Add the first one</a>.
+        </div>
+    </div>
+</main>
+</body>
+</html>

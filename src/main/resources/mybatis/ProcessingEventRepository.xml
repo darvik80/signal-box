@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.cogitor.signal.repository.ProcessingEventRepository">
+
+    <insert id="insert">
+        INSERT INTO processing_event (message_id, stage, ref_key, matched, target_folder_id,
+                                      reason, job_execution_id, created_at)
+        VALUES (#{e.messageId}, #{e.stage}, #{e.refKey}, #{e.matched}, #{e.targetFolderId},
+                #{e.reason}, #{e.jobExecutionId}, #{now})
+    </insert>
+
+    <!-- The latest evaluation first; the folder name is aliased so it cannot shadow a message column. -->
+    <select id="findByMessage" resultType="dev.cogitor.signal.repository.ProcessingEventRepository$EventView">
+        SELECT e.stage, e.ref_key, e.matched, e.reason, e.created_at, v.name AS folder_name
+        FROM processing_event e
+        LEFT JOIN virtual_folder v ON v.id = e.target_folder_id
+        WHERE e.message_id = #{messageId}
+        ORDER BY e.id DESC
+    </select>
+
+</mapper>

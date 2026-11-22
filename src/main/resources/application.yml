@@ -1,0 +1,78 @@
+spring:
+  application:
+    name: signal-box
+  datasource:
+    url: 'jdbc:sqlite:${SIGNALBOX_DB:./data/signal-box.db}?journal_mode=WAL&busy_timeout=5000&synchronous=NORMAL&foreign_keys=ON'
+    hikari:
+      pool-name: sqlite
+      maximum-pool-size: 4
+      minimum-idle: 1
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+      schema-locations: classpath:db/schema.sql
+      data-locations: classpath:db/seed.sql
+  batch:
+    job:
+      # No automatic job launch on startup; the scheduler and the UI are the only triggers.
+      enabled: false
+    jdbc:
+      # Idempotent SQLite DDL so the job history survives restarts.
+      schema: classpath:db/batch-schema-sqlite.sql
+      initialize-schema: always
+  thymeleaf:
+    cache: false
+
+mybatis:
+  # Every statement lives in a mapper XML; the repository interfaces contain no SQL text.
+  mapper-locations: classpath:mybatis/*.xml
+  configuration:
+    # Columns are snake_case while domain record components are camelCase.
+    map-underscore-to-camel-case: true
+    # Result rows are records whose only constructor is the canonical one, so MyBatis matches columns to
+    # constructor parameter names. Needs the -parameters flag, which the Spring Boot plugin adds.
+    arg-name-based-constructor-auto-mapping: true
+
+signalbox:
+  storage-root: ${SIGNALBOX_STORAGE:./data}
+  security:
+    # Base64 32-byte AES key. Empty in dev/test => ephemeral key with a warning; required in prod.
+    master-key: ${SIGNALBOX_MASTER_KEY:}
+    admin-user: ${SIGNALBOX_ADMIN_USER:admin}
+    admin-password: ${SIGNALBOX_ADMIN_PASSWORD:}
+  mail:
+    poll-default-interval: 300s
+    fetch-max-messages: 100
+    initial-lookback-days: 7
+    max-message-bytes: 26214400
+  processing:
+    trigger-interval: 60s
+    chunk-size: 25
+    max-body-chars: 65536
+    skip-limit: 10
+  storage-audit:
+    enabled: true
+    cron: '0 30 3 * * *'
+  mcp:
+    # Machine access to every UI operation. Turn it off to drop the endpoint and its servlet entirely.
+    enabled: ${SIGNALBOX_MCP_ENABLED:true}
+    endpoint: /mcp
+    max-output-chars: 40000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # /actuator/** is behind the admin role, so exposing metrics here is safe.
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+  metrics:
+    tags:
+      application: signal-box
+
+logging:
+  level:
+    dev.cogitor.signal: INFO

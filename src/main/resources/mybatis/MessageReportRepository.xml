@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.cogitor.signal.repository.MessageReportRepository">
+
+    <!--
+      Reprocessing a message must not accumulate answer sets, so the header is updated in place. The values
+      are deleted and written again by the repository wrapper, which is what keeps a renamed column from
+      leaving a ghost key behind.
+    -->
+    <insert id="putHeader">
+        INSERT INTO message_report (message_id, report_id, complete, extracted_at, job_execution_id)
+        VALUES (#{messageId}, #{reportId}, #{complete}, #{now}, #{executionId})
+        ON CONFLICT (message_id, report_id) DO UPDATE
+        SET complete = #{complete}, extracted_at = #{now}, job_execution_id = #{executionId}
+    </insert>
+
+    <delete id="clearValues">
+        DELETE FROM message_report_value
+        WHERE message_id = #{messageId} AND report_id = #{reportId}
+    </delete>
+
+    <!--
+      Reports the message does not belong to any more, limited to the enabled ones: switching a template off
+      stops it from extracting, it does not throw away the answers it already gave. An empty list of kept ids
+      therefore clears a template that stopped matching while the paused ones keep their rows.
+    -->
+    <delete id="dropOther">
+        DELETE FROM message_report
+        WHERE message_id = #{messageId}
+          AND report_id IN (SELECT id FROM report_definition WHERE enabled = 1)
+        <if test="keep.size() &gt; 0">
+            AND report_id NOT IN
+            <foreach collection="keep" item="id" open="(" separator="," close=")">#{id}</foreach>
+        </if>
+    </delete>
+
+    <delete id="dropOtherValues">
+        DELETE FROM message_report_value
+        WHERE message_id = #{messageId}
+          AND report_id IN (SELECT id FROM report_definition WHERE enabled = 1)
+        <if test="keep.size() &gt; 0">
+            AND report_id NOT IN
+            <foreach collection="keep" item="id" open="(" separator="," close=")">#{id}</foreach>
+        </if>
+    </delete>
+
+    <insert id="addValue">
+        INSERT INTO message_report_value (message_id, report_id, field_key, value, matched, position)
+        VALUES (#{messageId}, #{reportId}, #{v.fieldKey}, #{v.value}, #{v.matched}, #{position})
+    </insert>
+
+    <!--
+      One page of the table. The sorted column is read by a correlated lookup on field_key rather than by a
+      join, because the columns of a report are data: the statement cannot name them. The lookup always runs,
+      even when nothing is sorted on, so the result shape never changes.
+    -->
+    <select id="selectRows" resultType="dev.cogitor.signal.repository.MessageReportRepository$RowView">
+        SELECT m.id AS message_id, m.received_at AS received_at, m.subject AS subject,
+               m.from_addr AS from_addr, r.complete AS complete, r.extracted_at AS extracted_at,
+               (SELECT v.value FROM message_report_value v
+                WHERE v.message_id = m.id AND v.report_id = r.report_id AND v.field_key = #{sortFieldKey})
+                   AS sort_value
+        FROM message_report r
+        JOIN mail_message m ON m.id = r.message_id
+        <include refid="rowFilter"/>
+        <choose>
+            <when test="sortFieldKey != null and descending">
+                ORDER BY sort_value DESC, m.id DESC
+            </when>
+            <when test="sortFieldKey != null">
+                ORDER BY sort_value ASC, m.id DESC
+            </when>
+            <when test="descending">
+                ORDER BY m.received_at DESC, m.id DESC
+            </when>
+            <otherwise>
+                ORDER BY m.received_at ASC, m.id ASC
+            </otherwise>
+        </choose>
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countMatching" resultType="long">
+        SELECT COUNT(*)
+        FROM message_report r
+        JOIN mail_message m ON m.id = r.message_id
+        <include refid="rowFilter"/>
+    </select>
+
+    <!-- Shared by the page and its count so the two can never disagree about the filter. -->
+    <sql id="rowFilter">
+        <where>
+            r.report_id = #{reportId}
+            <if test="onlyIncomplete">AND r.complete = 0</if>
+            <if test="since != null">AND m.received_at &gt;= #{since}</if>
+            <if test="until != null">AND m.received_at &lt;= #{until}</if>
+            <if test="needle != null">
+                AND (LOWER(m.subject) LIKE '%' || #{needle} || '%'
+                     OR LOWER(m.from_addr) LIKE '%' || #{needle} || '%'
+                     OR EXISTS (SELECT 1 FROM message_report_value v
+                                WHERE v.message_id = m.id AND v.report_id = r.report_id
+                                  AND LOWER(v.value) LIKE '%' || #{needle} || '%'))
+            </if>
+        </where>
+    </sql>
+
+    <!-- The values of the page at once, grouped in Java, so a page costs two queries instead of 50. -->
+    <select id="selectValues" resultType="dev.cogitor.signal.repository.MessageReportRepository$ValueRow">
+        SELECT message_id, field_key, value, matched
+        FROM message_report_value
+        WHERE report_id = #{reportId}
+          AND message_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY message_id, position, field_key
+    </select>
+
+    <select id="selectMessageIds" resultType="long">
+        SELECT m.id
+        FROM message_report r
+        JOIN mail_message m ON m.id = r.message_id
+        WHERE r.report_id = #{reportId}
+        ORDER BY m.received_at DESC, m.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectStats" resultType="dev.cogitor.signal.repository.MessageReportRepository$Stat">
+        SELECT report_id, COUNT(*) AS total,
+               SUM(CASE WHEN complete = 0 THEN 1 ELSE 0 END) AS incomplete,
+               MAX(extracted_at) AS last_at
+        FROM message_report
+        GROUP BY report_id
+    </select>
+
+</mapper>

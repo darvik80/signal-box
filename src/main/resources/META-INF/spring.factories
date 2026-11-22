@@ -1,0 +1,3 @@
+org.springframework.boot.EnvironmentPostProcessor=\
+dev.cogitor.signal.config.DotEnvInitializer,\
+dev.cogitor.signal.config.DatabaseDirectoryInitializer

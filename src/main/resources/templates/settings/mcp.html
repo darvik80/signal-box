@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('MCP')}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('mcp')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="alert alert-danger reveal" th:if="${errors}">
+        <div th:each="error : ${errors}" th:text="${error.defaultMessage}">error</div>
+    </div>
+
+    <div class="page-head">
+        <h1 class="power-on">MCP access</h1>
+        <a class="btn btn-outline-secondary btn-sm" th:href="@{/settings}">Runtime settings</a>
+    </div>
+
+    <div class="alert alert-warning reveal" th:unless="${serverEnabled}">
+        The endpoint is switched off by <span class="mono">signalbox.mcp.enabled=false</span>: no tool is reachable
+        and no token is accepted. The tokens below are kept so they can still be inspected and revoked.
+    </div>
+
+    <div class="card reveal mt-3">
+        <div class="card-header">Endpoint</div>
+        <div class="card-body">
+            <dl class="meta">
+                <dt>Path</dt>
+                <dd class="mono" th:text="${endpoint}">/mcp</dd>
+                <dt>State</dt>
+                <dd>
+                    <span class="badge ok" th:if="${serverEnabled}">enabled</span>
+                    <span class="badge warn" th:unless="${serverEnabled}">disabled</span>
+                </dd>
+                <dt>Credentials</dt>
+                <dd class="mono">Authorization: Bearer &lt;secret&gt;</dd>
+                <dt>Result limit</dt>
+                <dd th:text="${outputLimit} + ' characters per tool result'">40000 characters per tool result</dd>
+            </dl>
+            <div class="form-text">
+                The endpoint speaks streamable HTTP and is served by its own servlet, next to the UI. A client
+                connects to the full address of this host plus the path above; the sign-in session of the browser
+                is never used, only the bearer secret.
+            </div>
+        </div>
+    </div>
+
+    <div class="card reveal mt-3" th:if="${secret}">
+        <div class="card-body">
+            <h2 class="h6 mb-1">Copy the secret now</h2>
+            <p class="small text-muted mb-2">
+                It is displayed once, in this response only. The database keeps its SHA-256 fingerprint, so
+                nobody, including this application, can show it again. Lost secrets mean issuing a new token.
+            </p>
+            <input class="form-control mono" readonly th:value="${secret}" onclick="this.select()"
+                   aria-label="New token secret">
+        </div>
+    </div>
+
+    <div class="card reveal mt-3">
+        <div class="card-header">Issue a token</div>
+        <div class="card-body">
+            <form th:action="@{/settings/mcp}" method="post">
+                <div class="row g-3">
+                    <div class="col-md-5">
+                        <label class="form-label" for="new-name">Label</label>
+                        <input class="form-control" id="new-name" name="name" th:value="${form.name}"
+                               maxlength="63" placeholder="assistant on my laptop">
+                        <div class="form-text">
+                            Letters, digits, spaces, dots, dashes and underscores, 2 to 63 characters. It identifies
+                            the token in this list and in the audit log.
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="new-expiry">Valid for (days)</label>
+                        <input class="form-control" id="new-expiry" name="expiresInDays" type="number" min="1"
+                               max="3650" th:value="${form.expiresInDays}" placeholder="blank means never">
+                        <div class="form-text">Leave empty for a token that does not expire.</div>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="form-label d-block">Scopes</span>
+                        <div class="form-check" th:each="scope : ${scopes}">
+                            <input class="form-check-input" type="checkbox" name="scopes" th:value="${scope}"
+                                   th:id="'new-' + ${scope}" th:checked="${form.grants(scope)}">
+                            <label class="form-check-label" th:for="'new-' + ${scope}" th:text="${scope}">READ</label>
+                        </div>
+                        <div class="form-text">
+                            Scopes are separate permissions, not levels: RUN starts work, it does not imply WRITE.
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm btn-glow mt-3">Issue token</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="page-head mt-4">
+        <h2 class="h5 mb-0">Issued tokens</h2>
+    </div>
+
+    <div class="card reveal" th:if="${#lists.isEmpty(tokens)}">
+        <div class="card-body empty-state">
+            No token has been issued yet. Create one above when an MCP client needs access.
+        </div>
+    </div>
+
+    <div class="card hoverable reveal mt-3" th:each="token : ${tokens}" th:with="edit=${forms[token.id]}">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                <div>
+                    <h3 class="h6 mb-1" th:text="${token.name}">token</h3>
+                    <div class="mono small text-muted" th:text="${token.tokenPrefix} + '…'">sbx_…</div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="badge ok" th:if="${token.usable(now)}">active</span>
+                    <span class="badge warn" th:if="${token.enabled and !token.usable(now)}">expired</span>
+                    <span class="badge soft" th:unless="${token.enabled}">disabled</span>
+                    <span class="badge soft" th:each="scope : ${scopes}" th:if="${token.grants(scope)}"
+                          th:text="${scope}">READ</span>
+                </div>
+            </div>
+
+            <dl class="meta small">
+                <dt>Created</dt>
+                <dd th:text="${token.createdAt}">—</dd>
+                <dt>Last used</dt>
+                <dd th:text="${token.lastUsedAt} ?: 'never'">never</dd>
+                <dt>Expires</dt>
+                <dd th:text="${token.expiresAt} ?: 'never'">never</dd>
+            </dl>
+
+            <form th:action="@{/settings/mcp/{id}/update(id=${token.id})}" method="post">
+                <input type="hidden" name="enabled" th:value="${token.enabled}">
+                <div class="row g-3">
+                    <div class="col-md-5">
+                        <label class="form-label" th:for="'name-' + ${token.id}">Label</label>
+                        <input class="form-control" type="text" name="name" maxlength="63"
+                               th:id="'name-' + ${token.id}" th:value="${edit.name}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" th:for="'expiry-' + ${token.id}">Valid for (days)</label>
+                        <input class="form-control" type="number" name="expiresInDays" min="1" max="3650"
+                               th:id="'expiry-' + ${token.id}" th:value="${edit.expiresInDays}"
+                               placeholder="blank means never">
+                        <div class="form-text">Saving without a value makes the token expire never.</div>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="form-label d-block">Scopes</span>
+                        <div class="form-check" th:each="scope : ${scopes}">
+                            <input class="form-check-input" type="checkbox" name="scopes" th:value="${scope}"
+                                   th:id="${token.id} + '-' + ${scope}" th:checked="${edit.grants(scope)}">
+                            <label class="form-check-label" th:for="${token.id} + '-' + ${scope}"
+                                   th:text="${scope}">READ</label>
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-outline-primary btn-sm mt-3">Save</button>
+            </form>
+
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <form th:action="@{/settings/mcp/{id}/toggle(id=${token.id})}" method="post">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm"
+                            th:text="${token.enabled} ? 'Disable' : 'Enable'">Disable</button>
+                </form>
+                <form th:action="@{/settings/mcp/{id}/delete(id=${token.id})}" method="post"
+                      onsubmit="return confirm('Revoke this token? Every client using it loses access immediately.');">
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Revoke</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="card reveal mt-4">
+        <div class="card-header">Published tools</div>
+        <div class="card-body">
+            <div class="form-text mb-3">
+                A client is shown only the tools its own token may call. The scope column is what a token has to
+                grant; the same wording is what the client reads over the protocol.
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle">
+                    <thead>
+                    <tr>
+                        <th style="width: 240px">Tool</th>
+                        <th style="width: 100px">Scope</th>
+                        <th>What it does</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="tool : ${catalogue}">
+                        <td class="mono" th:text="${tool.name}">tool_name</td>
+                        <td>
+                            <span class="badge soft mono" th:text="${tool.scope}">READ</span>
+                            <span class="badge warn" th:if="${tool.destructive}">destructive</span>
+                        </td>
+                        <td class="small" th:text="${tool.description}">description</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

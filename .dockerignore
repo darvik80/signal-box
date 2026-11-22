@@ -1,0 +1,16 @@
+**/build/
+.gradle/
+.git/
+.gitea/
+.idea/
+.vscode/
+.cursor/
+.claude/
+.env
+.env.*
+data/
+*.log
+**/hs_err_*.log
+**/replay_pid*.log
+compose.yaml
+HELP.md

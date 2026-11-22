@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('Messages')}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('messages')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="page-head">
+        <h1 class="power-on">Messages</h1>
+        <span class="small text-muted" th:text="${page.total} + ' message(s) match the filter'">0</span>
+    </div>
+
+    <form class="card hoverable reveal mb-3" th:action="@{/messages}" method="get">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label" for="filter-folder">Folder</label>
+                    <select class="form-select" id="filter-folder" name="folderId">
+                        <option value="">— any —</option>
+                        <option th:each="folder : ${folders}" th:value="${folder.id}"
+                                th:selected="${filter.folderId() == folder.id}"
+                                th:text="${folder.name}">Folder</option>
+                    </select>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label" for="filter-account">Account</label>
+                    <select class="form-select" id="filter-account" name="accountId">
+                        <option value="">— any —</option>
+                        <option th:each="account : ${accounts}" th:value="${account.id}"
+                                th:selected="${filter.accountId() == account.id}"
+                                th:text="${account.name}">Account</option>
+                    </select>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label" for="filter-state">State</label>
+                    <select class="form-select" id="filter-state" name="state">
+                        <option value="">— any —</option>
+                        <option th:each="option : ${states}" th:value="${option}"
+                                th:selected="${filter.state() == option}" th:text="${option}">RECEIVED</option>
+                    </select>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label" for="filter-review">Review status</label>
+                    <select class="form-select" id="filter-review" name="reviewStatus">
+                        <option value="">— any —</option>
+                        <option th:each="option : ${reviewStatuses}" th:value="${option}"
+                                th:selected="${filter.reviewStatus() == option}" th:text="${option}">NEW</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label" for="filter-sender">From contains</label>
+                    <input class="form-control" type="text" id="filter-sender" name="sender"
+                           th:value="${filter.sender()}">
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label" for="filter-subject">Subject contains</label>
+                    <input class="form-control" type="text" id="filter-subject" name="subject"
+                           th:value="${filter.subject()}">
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label" for="filter-since">Received from</label>
+                    <input class="form-control" type="date" id="filter-since" name="since" th:value="${since}">
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label" for="filter-until">Received until</label>
+                    <input class="form-control" type="date" id="filter-until" name="until" th:value="${until}">
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <button type="submit" class="btn btn-primary btn-glow">Apply filter</button>
+                <a class="btn btn-outline-secondary" th:href="@{/messages}">Reset</a>
+            </div>
+        </div>
+    </form>
+
+    <form th:action="@{/messages/bulk}" method="post">
+        <div class="table-responsive reveal">
+            <table class="table table-hover align-middle">
+                <thead>
+                <tr>
+                    <th scope="col" style="width: 42px">
+                        <input class="form-check-input m-0 align-middle" type="checkbox" data-select-all
+                               aria-label="Select all on this page">
+                    </th>
+                    <th scope="col" style="width: 190px">Received</th>
+                    <th scope="col" style="width: 260px">From</th>
+                    <th scope="col">Subject</th>
+                    <th scope="col" style="width: 115px">State</th>
+                    <th scope="col" style="width: 135px">Review</th>
+                    <th scope="col" style="width: 220px">Folders</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="row : ${page.items}">
+                    <td>
+                        <input class="form-check-input m-0" type="checkbox" name="ids" th:value="${row.message.id}"
+                               th:aria-label="'Select message ' + ${row.message.id}">
+                    </td>
+                    <td class="small text-muted text-nowrap"
+                        th:text="${row.message.receivedAt}">2024-01-01T00:00:00Z</td>
+                    <td class="small">
+                        <span th:if="${row.message.fromName}" th:text="${row.message.fromName}">Name</span>
+                        <div class="mono text-muted" th:text="${row.message.fromAddr}">from@example.com</div>
+                    </td>
+                    <td>
+                        <a th:href="@{/messages/{id}(id=${row.message.id})}"
+                           th:text="${row.message.subject == null ? '(no subject)' : row.message.subject}">Subject</a>
+                        <div class="small mt-1" th:if="${row.message.attachmentCount > 0}">
+                            <span class="badge soft"
+                                  th:text="${row.message.attachmentCount} + ' attachment(s)'">1 attachment(s)</span>
+                        </div>
+                        <div class="small mt-1" th:if="${row.message.error}">
+                            <span class="badge err" th:text="${row.message.error}">error</span>
+                        </div>
+                    </td>
+                    <td>
+                        <span class="badge"
+                              th:classappend="${row.message.state.name() == 'PROCESSED'} ? 'ok' : (${row.message.state.name() == 'FAILED'} ? 'err' : 'warn')"
+                              th:text="${row.message.state}">RECEIVED</span>
+                    </td>
+                    <td>
+                        <span class="badge"
+                              th:classappend="${row.message.reviewStatus.name() == 'NEW'} ? 'soft' : 'accent'"
+                              th:text="${row.message.reviewStatus}">NEW</span>
+                    </td>
+                    <td>
+                        <span class="badge soft" th:each="link : ${row.folders}"
+                              th:title="${link.source} + ': ' + ${link.reason}" th:text="${link.name}">folder</span>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(page.items)}">
+                    <td colspan="7" class="empty-state">
+                        No messages match the current filter.
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card reveal mt-3">
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-6 col-xl-3">
+                        <label class="form-label" for="bulk-action">Bulk action</label>
+                        <select class="form-select" id="bulk-action" name="action">
+                            <option value="REVIEW_STATUS">Set review status</option>
+                            <option value="ASSIGN_FOLDER">Assign folder</option>
+                            <option value="REPROCESS">Reprocess</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 col-xl-3">
+                        <label class="form-label" for="bulk-status">Review status</label>
+                        <select class="form-select" id="bulk-status" name="status">
+                            <option th:each="option : ${reviewStatuses}" th:value="${option}"
+                                    th:text="${option}">NEW</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 col-xl-3">
+                        <label class="form-label" for="bulk-folder">Folder</label>
+                        <select class="form-select" id="bulk-folder" name="folderId">
+                            <option value="">— choose —</option>
+                            <option th:each="folder : ${folders}" th:value="${folder.id}"
+                                    th:text="${folder.name}">Folder</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 col-xl-3">
+                        <button type="submit" class="btn btn-primary btn-glow w-100">Apply to selected</button>
+                    </div>
+                </div>
+                <div class="form-text">Reprocess puts the selected messages back into the queue and starts the job.</div>
+            </div>
+        </div>
+    </form>
+
+    <form class="card reveal mt-3" th:action="@{/messages/reprocess-filter} + ${query}" method="post">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label" for="filter-limit">Whole filter</label>
+                    <div class="input-group">
+                        <input class="form-control" type="number" id="filter-limit" name="limit" min="1" value="500"
+                               th:max="${maxBulkReprocess}">
+                        <span class="input-group-text">newest first</span>
+                    </div>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <button type="submit" class="btn btn-primary btn-glow w-100">Reprocess all matching</button>
+                </div>
+                <div class="col-xl-6">
+                    <div class="form-text">
+                        Queues every message the current filter selects, not only the page you see —
+                        <span class="mono" th:text="${page.total}">0</span> now. Use it after editing a rule.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <nav th:replace="~{fragments/common :: pagination(${query}, ${page})}"></nav>
+</main>
+</body>
+</html>

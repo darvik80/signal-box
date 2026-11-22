@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.cogitor.signal.repository.ProcessorConfigRepository">
+
+    <!-- processor_key is quoted as "key" because the record component is called key: the alias is the
+         only place where the column name and the Java name meet, and automapping resolves it by name. -->
+    <sql id="columns">
+        id, processor_key AS "key", enabled, priority, target_folder_id, stop_on_match,
+        params_json, updated_at
+    </sql>
+
+    <select id="findAll" resultType="dev.cogitor.signal.repository.ProcessorConfigRepository$ProcessorConfig">
+        SELECT <include refid="columns"/>
+        FROM processor_config
+        ORDER BY priority, processor_key
+    </select>
+
+    <select id="findByKey" resultType="dev.cogitor.signal.repository.ProcessorConfigRepository$ProcessorConfig">
+        SELECT <include refid="columns"/>
+        FROM processor_config
+        WHERE processor_key = #{key}
+    </select>
+
+    <insert id="insertRow">
+        INSERT INTO processor_config (processor_key, enabled, priority, params_json, updated_at)
+        VALUES (#{key}, 1, #{priority}, #{params}, #{now})
+    </insert>
+
+    <update id="updateRow">
+        UPDATE processor_config
+        SET enabled = #{enabled}, priority = #{priority}, target_folder_id = #{targetFolderId},
+            stop_on_match = #{stopOnMatch}, params_json = #{params}, updated_at = #{now}
+        WHERE processor_key = #{key}
+    </update>
+
+</mapper>

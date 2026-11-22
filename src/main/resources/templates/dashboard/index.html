@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('Dashboard')}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('dashboard')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="page-head">
+        <h1 class="power-on">Dashboard</h1>
+        <form th:action="@{/process-now}" method="post">
+            <button type="submit" class="btn btn-primary btn-glow">Process queue now</button>
+        </form>
+    </div>
+
+    <div class="row g-3 reveal"
+         th:with="received=${dashboard.count(T(dev.cogitor.signal.domain.MailMessage.State).RECEIVED)},
+                  processed=${dashboard.count(T(dev.cogitor.signal.domain.MailMessage.State).PROCESSED)},
+                  failed=${dashboard.count(T(dev.cogitor.signal.domain.MailMessage.State).FAILED)}">
+        <div class="col-6 col-xl-3">
+            <div class="stat-card cyan h-100">
+                <div class="stat-value" th:text="${dashboard.totalMessages}">0</div>
+                <div class="stat-label">Messages</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="stat-card violet h-100">
+                <div class="stat-value" th:text="${received}">0</div>
+                <div class="stat-label">In queue</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="stat-card lime h-100">
+                <div class="stat-value" th:text="${processed}">0</div>
+                <div class="stat-label">Processed</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="stat-card rose h-100">
+                <div class="stat-value" th:text="${failed}">0</div>
+                <div class="stat-label">Failed</div>
+            </div>
+        </div>
+
+        <div class="col-12" th:if="${dashboard.totalMessages > 0}">
+            <div class="d-flex align-items-center gap-3">
+                <span class="stat-label text-nowrap">Processed share</span>
+                <div class="progress flex-grow-1" role="progressbar"
+                     th:aria-valuenow="${processed * 100.0 / dashboard.totalMessages}" aria-valuemin="0"
+                     aria-valuemax="100">
+                    <div class="progress-bar"
+                         th:style="'width: ' + ${#numbers.formatDecimal(processed * 100.0 / dashboard.totalMessages, 1, 0)} + '%'">
+                    </div>
+                </div>
+                <span class="mono text-muted"
+                      th:text="${#numbers.formatDecimal(processed * 100.0 / dashboard.totalMessages, 1, 0)} + '%'">0%</span>
+            </div>
+        </div>
+    </div>
+
+    <h2 class="reveal">Review status</h2>
+    <div class="row g-3 reveal">
+        <div class="col-6 col-xl-3" th:each="status : ${T(dev.cogitor.signal.domain.MailMessage.ReviewStatus).values()}">
+            <div class="stat-card amber h-100">
+                <div class="stat-value" th:text="${dashboard.count(status)}">0</div>
+                <div class="stat-label" th:text="${status}">NEW</div>
+            </div>
+        </div>
+    </div>
+
+    <h2 class="reveal">Folders</h2>
+    <div class="table-responsive reveal">
+        <table class="table table-hover align-middle">
+            <thead>
+            <tr>
+                <th>Folder</th>
+                <th>Code</th>
+                <th class="num">Messages</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="folder : ${dashboard.folders}">
+                <td>
+                    <a th:href="@{/messages(folderId=${folder.id})}" th:text="${folder.name}">Name</a>
+                    <span class="badge soft" th:if="${folder.system}">system</span>
+                </td>
+                <td class="mono text-muted" th:text="${folder.code}">code</td>
+                <td class="num">
+                    <a class="mono glow-text" th:href="@{/messages(folderId=${folder.id})}"
+                       th:text="${folder.messageCount}">0</a>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(dashboard.folders)}">
+                <td colspan="3" class="empty-state">No folders yet.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h2 class="reveal">Accounts with errors</h2>
+    <div class="table-responsive reveal">
+        <table class="table table-hover align-middle">
+            <thead>
+            <tr>
+                <th>Account</th>
+                <th>Last poll</th>
+                <th>Error</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="account : ${dashboard.failingAccounts}">
+                <td>
+                    <a th:href="@{/accounts}" th:text="${account.name}">name</a>
+                    <span class="badge err" th:unless="${account.enabled}">paused</span>
+                </td>
+                <td class="small text-muted text-nowrap" th:text="${account.lastPollAt}">-</td>
+                <td class="small text-danger-emphasis" th:text="${account.lastError}">error</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(dashboard.failingAccounts)}">
+                <td colspan="3" class="empty-state">All accounts are polling without errors.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <h2 class="reveal">Recent job runs</h2>
+    <div class="table-responsive reveal">
+        <table class="table table-hover align-middle">
+            <thead>
+            <tr>
+                <th>Execution</th>
+                <th>Status</th>
+                <th>Started</th>
+                <th>Duration</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="execution : ${dashboard.recentExecutions}">
+                <td class="mono" th:text="'#' + ${execution.id}">#1</td>
+                <td>
+                    <span class="badge"
+                          th:classappend="${execution.status == 'COMPLETED'} ? 'ok' : (${execution.status == 'FAILED'} ? 'err' : 'warn')"
+                          th:text="${execution.status}">COMPLETED</span>
+                </td>
+                <td class="small text-muted text-nowrap" th:text="${execution.startedAt}">-</td>
+                <td class="small" th:text="${execution.duration}">-</td>
+                <td><a class="small" th:href="@{/jobs/{id}(id=${execution.id})}">details</a></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(dashboard.recentExecutions)}">
+                <td colspan="5" class="empty-state">The classification job has not run yet.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

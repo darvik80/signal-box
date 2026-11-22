@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('Folder')}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('folders')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="page-head">
+        <h1 class="power-on" th:text="${edit} ? 'Edit folder' : 'New folder'">New folder</h1>
+        <a class="btn btn-outline-secondary" th:href="@{/folders}">Back to list</a>
+    </div>
+
+    <form class="card reveal" th:action="${edit} ? @{/folders/{id}(id=${form.id})} : @{/folders}"
+          th:object="${form}" method="post">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-8 col-xl-6">
+                    <label class="form-label" for="code">Code</label>
+                    <input class="form-control" type="text" id="code" th:field="*{code}" th:readonly="${edit}"
+                           placeholder="invoices">
+                    <div class="form-text"
+                         th:text="${edit} ? 'The code is referenced by rules and cannot be changed.' : 'Lowercase slug, used in links and rule targets.'"></div>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('code')}" th:errors="*{code}"></div>
+                </div>
+                <div class="col-md-4 col-xl-3">
+                    <label class="form-label" for="sortOrder">Sort order</label>
+                    <input class="form-control" type="number" id="sortOrder" th:field="*{sortOrder}" min="0">
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('sortOrder')}"
+                         th:errors="*{sortOrder}"></div>
+                </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+                <div class="col-md-8 col-xl-6">
+                    <label class="form-label" for="name">Name</label>
+                    <input class="form-control" type="text" id="name" th:field="*{name}" placeholder="Invoices">
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></div>
+                </div>
+                <div class="col-md-4 col-xl-6">
+                    <label class="form-label" for="description">Description</label>
+                    <input class="form-control" type="text" id="description" th:field="*{description}">
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+                <button type="submit" class="btn btn-primary btn-glow"
+                        th:text="${edit} ? 'Save changes' : 'Create folder'">Create
+                </button>
+                <a class="btn btn-outline-secondary" th:href="@{/folders}">Cancel</a>
+            </div>
+        </div>
+    </form>
+</main>
+</body>
+</html>
