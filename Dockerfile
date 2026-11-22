@@ -27,4 +27,7 @@ ENV SIGNALBOX_DB=/app/data/signal-box.db \
 EXPOSE 8080
 
 # 75% of the container memory limit, so the heap follows whatever Container Manager assigns.
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]
+# additional-location only adds to the packaged application.yml: an operator file under /app/etc overrides
+# the keys it repeats, and "optional:" keeps a container without that mount readable.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar", \
+            "--spring.config.additional-location=optional:file:/app/etc/"]

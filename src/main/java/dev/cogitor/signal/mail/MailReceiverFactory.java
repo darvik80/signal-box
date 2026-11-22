@@ -6,10 +6,12 @@ import dev.cogitor.signal.repository.AccountRepository;
 import dev.cogitor.signal.repository.MailboxStateRepository;
 import jakarta.mail.Authenticator;
 import jakarta.mail.Folder;
+import jakarta.mail.FolderClosedException;
 import jakarta.mail.MessagingException;
 import jakarta.mail.PasswordAuthentication;
 import jakarta.mail.Session;
 import jakarta.mail.Store;
+import jakarta.mail.StoreClosedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.BeanFactory;
@@ -18,6 +20,7 @@ import org.springframework.integration.mail.inbound.ImapMailReceiver;
 import org.springframework.integration.mail.inbound.Pop3MailReceiver;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -29,6 +32,10 @@ import java.util.Properties;
  *
  * <p>Credentials are never embedded into the store URL (special characters would break URL parsing);
  * they are supplied through a {@link Session} authenticator plus the {@code mail.<protocol>.user} property.
+ *
+ * <p>Both receivers are wrapped so that every poll leaves a trace on the account: a success moves the mailbox
+ * marker forward, a failure stores which folder broke and why. A connection the server dropped halfways through
+ * a poll is asked once more before it is reported, which is what {@link #poll} is for.
  */
 @Slf4j
 @Component
@@ -57,16 +64,7 @@ public class MailReceiverFactory {
         ImapMailReceiver receiver = new ImapMailReceiver(url) {
             @Override
             public Object[] receive() throws MessagingException {
-                try {
-                    Object[] received = super.receive();
-                    Instant now = Instant.now();
-                    accounts.markSuccess(account.id(), now);
-                    mailboxStates.upsert(account.id(), mailbox, null, null, now);
-                    return received;
-                } catch (MessagingException | RuntimeException e) {
-                    reportFailure(account.id(), mailbox, e);
-                    throw e;
-                }
+                return poll(account, mailbox, () -> super.receive());
             }
         };
         receiver.setJavaMailProperties(javaMailProperties(account, scheme));
@@ -88,16 +86,7 @@ public class MailReceiverFactory {
         Pop3MailReceiver receiver = new Pop3MailReceiver(url) {
             @Override
             public Object[] receive() throws MessagingException {
-                try {
-                    Object[] received = super.receive();
-                    Instant now = Instant.now();
-                    accounts.markSuccess(account.id(), now);
-                    mailboxStates.upsert(account.id(), "INBOX", null, null, now);
-                    return received;
-                } catch (MessagingException | RuntimeException e) {
-                    reportFailure(account.id(), "INBOX", e);
-                    throw e;
-                }
+                return poll(account, "INBOX", () -> super.receive());
             }
         };
         receiver.setJavaMailProperties(javaMailProperties(account, scheme));
@@ -114,6 +103,75 @@ public class MailReceiverFactory {
      */
     private int fetchSize(MailAccount account) {
         return account.readBatchSize() > 0 ? account.readBatchSize() : properties.mail().fetchMaxMessages();
+    }
+
+    /**
+     * One poll of one folder, with its outcome recorded on the account.
+     *
+     * <p>A connection that dies while a body is being copied is asked once more, because the question was never
+     * answered rather than refused: the server dropped the socket, expunged the folder under the fetch, or
+     * kicked a session a previous start of this application left behind. The second call opens a new connection
+     * - which is also what every later scheduled poll does, so the retry only moves that recovery one step
+     * earlier instead of adding a mechanism. Retrying costs nothing in the archive either: the first attempt
+     * never delivers anything (the exception leaves {@code receive()} before the flow sees a message), and
+     * ingest dedupes by the sha256 of the message anyway.
+     *
+     * <p>Anything else fails on the spot and is stored as the account error, because a refused login or a
+     * missing folder is a thing to fix, not a thing a second attempt makes better.
+     */
+    Object[] poll(MailAccount account, String mailbox, Fetch attempt) throws MessagingException {
+        try {
+            return recordSuccess(account, mailbox, attempt.get());
+        } catch (MessagingException | RuntimeException failure) {
+            if (!isConnectionDrop(failure)) {
+                reportFailure(account.id(), mailbox, failure);
+                throw failure;
+            }
+            log.warn("Connection to {} folder '{}' dropped, polling it once more: {}",
+                    account.host(), mailbox, describe(failure));
+            try {
+                return recordSuccess(account, mailbox, attempt.get());
+            } catch (MessagingException | RuntimeException again) {
+                again.addSuppressed(failure);
+                reportFailure(account.id(), mailbox, again);
+                throw again;
+            }
+        }
+    }
+
+    private Object[] recordSuccess(MailAccount account, String mailbox, Object[] received) {
+        Instant now = Instant.now();
+        accounts.markSuccess(account.id(), now);
+        mailboxStates.upsert(account.id(), mailbox, null, null, now);
+        return received;
+    }
+
+    /**
+     * Whether a failure says "the connection did not survive" rather than "the server answered". A dropped
+     * socket always leaves an {@link IOException} somewhere below the mail exception - {@code EOFException},
+     * {@code SocketException}, a read timeout, a broken TLS record - and the mail API adds
+     * {@link FolderClosedException} and {@link StoreClosedException} for a folder or store it lost on the way.
+     */
+    static boolean isConnectionDrop(Throwable failure) {
+        for (Throwable current = failure; current != null; ) {
+            if (current instanceof IOException || current instanceof FolderClosedException
+                    || current instanceof StoreClosedException) {
+                return true;
+            }
+            Throwable cause = current.getCause();
+            current = cause == current ? null : cause;
+        }
+        return false;
+    }
+
+    /**
+     * One attempt at the folder. It is the {@code super.receive()} of the receiver itself, handed over rather
+     * than called here, because calling the receiver again would re-enter this wrapper.
+     */
+    @FunctionalInterface
+    interface Fetch {
+
+        Object[] get() throws MessagingException;
     }
 
     /**

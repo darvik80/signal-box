@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 env:
-  TARGET_PORT: 9086
+  TARGET_PORT: 9087
   CONTAINER_NAME: signal-box
   REGISTRY: 192.168.1.103
   IMAGE_NAME: signal-box
@@ -49,23 +49,35 @@ jobs:
       - name: Prepare directories and secrets
         run: |
           mkdir -p "$NAS_DIR/data" "$NAS_DIR/etc"
-          ENV_FILE="$NAS_DIR/etc/signalbox.env"
-          if [ -s "$ENV_FILE" ]; then
-            echo "Using the existing $ENV_FILE"
+          CONFIG_FILE="$NAS_DIR/etc/application.properties"
+          OLD_ENV_FILE="$NAS_DIR/etc/signalbox.env"
+          if [ -s "$CONFIG_FILE" ]; then
+            echo "Using the existing $CONFIG_FILE"
+          elif [ -s "$OLD_ENV_FILE" ]; then
+            # One-time move off the abandoned env-file layout: the stored master key has to survive it, or
+            # every mail password saved by the already running container stops decrypting.
+            umask 077
+            {
+              echo "spring.profiles.active=prod"
+              sed -ne 's/^SIGNALBOX_MASTER_KEY=\(.*\)$/signalbox.security.master-key=\1/p' "$OLD_ENV_FILE"
+              sed -ne 's/^SIGNALBOX_ADMIN_USER=\(.*\)$/signalbox.security.admin-user=\1/p' "$OLD_ENV_FILE"
+              sed -ne 's/^SIGNALBOX_ADMIN_PASSWORD=\(.*\)$/signalbox.security.admin-password=\1/p' "$OLD_ENV_FILE"
+            } > "$CONFIG_FILE"
+            echo "Migrated $OLD_ENV_FILE into $CONFIG_FILE with the master key unchanged; the old file is now unused."
           else
             # Generated once: recreating the master key would leave every stored mail password undecryptable.
             umask 077
             MASTER_KEY="$(dd if=/dev/urandom bs=32 count=1 2>/dev/null | base64 | tr -d '\n')"
             ADMIN_PASSWORD="$(dd if=/dev/urandom bs=18 count=1 2>/dev/null | base64 | tr -d '\n')"
             {
-              echo "SIGNALBOX_MASTER_KEY=$MASTER_KEY"
-              echo "SIGNALBOX_ADMIN_USER=admin"
-              echo "SIGNALBOX_ADMIN_PASSWORD=$ADMIN_PASSWORD"
-              echo "SPRING_PROFILES_ACTIVE=prod"
-            } > "$ENV_FILE"
-            echo "Created $ENV_FILE."
+              echo "spring.profiles.active=prod"
+              echo "signalbox.security.master-key=$MASTER_KEY"
+              echo "signalbox.security.admin-user=admin"
+              echo "signalbox.security.admin-password=$ADMIN_PASSWORD"
+            } > "$CONFIG_FILE"
+            echo "Created $CONFIG_FILE."
             echo "Sign in as admin with this password, then read it back from the file when needed:"
-            echo "SIGNALBOX_ADMIN_PASSWORD=$ADMIN_PASSWORD"
+            echo "signalbox.security.admin-password=$ADMIN_PASSWORD"
           fi
 
       - name: Login to registry
@@ -82,13 +94,12 @@ jobs:
         run: |
           export DOCKER_API_VERSION=1.43
           IMAGE="$REGISTRY/$IMAGE_NAME:${{ github.sha }}"
-          ENV_FILE="$NAS_DIR/etc/signalbox.env"
           docker pull "$IMAGE"
           docker rm -f "$CONTAINER_NAME" || true
           docker run \
             -d -p "$TARGET_PORT:8080" \
             --restart unless-stopped \
-            --env-file "$ENV_FILE" \
+            --volume "$NAS_DIR/etc:/app/etc:ro" \
             --volume "$NAS_DIR/data:/app/data:rw" \
             --name "$CONTAINER_NAME" \
             "$IMAGE"

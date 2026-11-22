@@ -40,6 +40,12 @@ The adapter is never the processing point: a message is persisted to the databas
 before anything else happens, so a restart cannot lose mail, a chunk can be restarted without
 downloading again, and polling is decoupled from processing frequency.
 
+A poll whose connection dies is asked once more before it is reported. A server that closes the folder halfway
+through a message copy answered nothing, so without the retry the failure costs the whole poll interval; and a
+folder the operator has to fix - a refused login, a name the server does not have - is still reported on the
+spot. Retrying cannot duplicate anything either: a failed poll delivers no message, ingest dedupes by the
+sha256 of the message, and `last_poll_at` only moves on success, so the next cycle re-reads the same window.
+
 Ingest order is disk → INSERT. If the INSERT fails the file is removed; files that end up orphaned are
 cleaned up by the nightly `storageAuditJob`.
 
@@ -358,6 +364,7 @@ src/main/resources
 | `Unable to decrypt secret (wrong master key?)` | re-enter the account password with the current key |
 | `Unable to register mail flows for account …` | check host/port/security mode and `Test connection` on the account |
 | `Test connection` passes but every poll fails on one mailbox | the test opens the folders the account polls as well; a name the server does not have is reported there, and `accounts_mailboxes` lists the ones it does |
+| `failure occurred while polling for mail` with a `FolderClosedException` below it, once | the server dropped the socket mid-copy - often a session the previous start of the application left behind, or another client expunging the folder. The poll is retried immediately and the next cycle re-reads the window, so nothing is lost; if it recurs on every cycle, another program is reading the same mailbox |
 | Folders stay empty although a detector is enabled | an enabled detector with no default folder classifies nothing; `/processors` marks the row and `processors_list` returns the same notice |
 | Body preview shows a wall of URLs | the message was read before its HTML part was rendered, or it has none; the Formatted tab only appears when a cleaned HTML body exists, and `messages_body` with `part=html` returns the stored part |
 | A report table stays empty, or every row shows `not extracted` | the template does not match the mail it is pointed at, or its pattern no longer compiles against the markup the sender uses: `Test the template on one message` shows what each column found, and Re-extract replays the saved template over the messages its conditions select |
