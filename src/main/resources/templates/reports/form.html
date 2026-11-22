@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('Report')}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('reports')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="page-head">
+        <h1 class="power-on" th:text="${edit} ? 'Edit report' : 'New report'">New report</h1>
+        <a class="btn btn-outline-secondary" th:href="@{/reports}">Back to list</a>
+    </div>
+
+    <form class="card reveal" th:action="${edit} ? @{/reports/{id}(id=${form.id})} : @{/reports}"
+          th:object="${form}" method="post">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-8 col-xl-6">
+                    <label class="form-label" for="name">Name</label>
+                    <input class="form-control" type="text" id="name" th:field="*{name}"
+                           placeholder="LinkedIn — simple application">
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></div>
+                </div>
+                <div class="col-md-4 col-xl-6">
+                    <label class="form-label">State</label>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="enabled" th:field="*{enabled}">
+                        <label class="form-check-label" for="enabled">Report extracts while messages are processed</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+                <div class="col-md-4 col-xl-3">
+                    <label class="form-label" for="code">Code</label>
+                    <input class="form-control mono" type="text" id="code" th:field="*{code}"
+                           placeholder="linkedin-easy-apply">
+                    <div class="form-text">Used by machine callers and the CSV file name; it cannot be reused.</div>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('code')}" th:errors="*{code}"></div>
+                </div>
+                <div class="col-md-3 col-xl-2">
+                    <label class="form-label" for="priority">Priority</label>
+                    <input class="form-control" type="number" id="priority" th:field="*{priority}" min="0">
+                    <div class="form-text">Only orders the list.</div>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('priority')}"
+                         th:errors="*{priority}"></div>
+                </div>
+                <div class="col-md-5 col-xl-4">
+                    <label class="form-label" for="matchMode">Match mode</label>
+                    <select class="form-select" id="matchMode" th:field="*{matchMode}">
+                        <option th:each="mode : ${matchModes}" th:value="${mode}" th:text="${mode}">ALL</option>
+                    </select>
+                    <div class="form-text">ALL requires every condition, ANY requires at least one.</div>
+                </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+                <div class="col-md-8 col-xl-6">
+                    <label class="form-label" for="linkField">Column to render as a link</label>
+                    <input class="form-control mono" type="text" id="linkField" th:field="*{linkField}"
+                           list="column-keys" placeholder="apply_link">
+                    <datalist id="column-keys">
+                        <option th:each="row : *{fields}" th:value="${row.fieldKey}"></option>
+                    </datalist>
+                    <div class="form-text">Leave it empty when no column of this report is a URL.</div>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('linkField')}"
+                         th:errors="*{linkField}"></div>
+                </div>
+            </div>
+
+            <hr>
+
+            <h2 class="h5">Which messages belong to this report</h2>
+            <div class="alert alert-danger py-2" th:if="${#fields.hasErrors('conditions')}"
+                 th:errors="*{conditions}"></div>
+
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th style="width: 190px">Field</th>
+                        <th style="width: 170px">Operator</th>
+                        <th>Value</th>
+                        <th style="width: 60px">Not</th>
+                        <th style="width: 90px">Case</th>
+                        <th style="width: 90px"></th>
+                    </tr>
+                    </thead>
+                    <tbody data-condition-rows>
+                    <tr th:each="row, stat : *{conditions}">
+                        <td>
+                            <select class="form-select form-select-sm"
+                                    th:field="*{conditions[__${stat.index}__].field}">
+                                <option th:each="field : ${conditionFields}" th:value="${field}"
+                                        th:text="${field}">SUBJECT</option>
+                            </select>
+                        </td>
+                        <td>
+                            <select class="form-select form-select-sm"
+                                    th:field="*{conditions[__${stat.index}__].operator}">
+                                <option th:each="operator : ${operators}" th:value="${operator}"
+                                        th:text="${operator}">CONTAINS</option>
+                            </select>
+                        </td>
+                        <td>
+                            <input class="form-control form-control-sm" type="text"
+                                   th:field="*{conditions[__${stat.index}__].value}">
+                        </td>
+                        <td>
+                            <div class="form-check m-0">
+                                <input class="form-check-input mt-0" type="checkbox"
+                                       th:field="*{conditions[__${stat.index}__].negate}"
+                                       aria-label="Invert condition">
+                            </div>
+                        </td>
+                        <td>
+                            <div class="form-check m-0">
+                                <input class="form-check-input mt-0" type="checkbox"
+                                       th:field="*{conditions[__${stat.index}__].caseSensitive}">
+                            </div>
+                        </td>
+                        <td>
+                            <button type="button" class="btn btn-outline-danger btn-sm" data-remove-condition>Remove
+                            </button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="mt-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-add-condition>Add condition</button>
+            </div>
+
+            <hr>
+
+            <h2 class="h5">Columns to extract</h2>
+            <div class="alert alert-danger py-2" th:if="${#fields.hasErrors('fields')}" th:errors="*{fields}"></div>
+
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th style="width: 130px">Label</th>
+                        <th style="width: 130px">Key</th>
+                        <th style="width: 130px">Source</th>
+                        <th style="width: 120px">Header</th>
+                        <th>Pattern</th>
+                        <th style="width: 75px">Group</th>
+                        <th style="width: 95px">Pick</th>
+                        <th style="width: 90px">Joined by</th>
+                        <th style="width: 70px">Required</th>
+                        <th style="width: 90px"></th>
+                    </tr>
+                    </thead>
+                    <tbody data-column-rows>
+                    <tr th:each="row, stat : *{fields}">
+                        <td>
+                            <input class="form-control form-control-sm" type="text" aria-label="Column label"
+                                   th:field="*{fields[__${stat.index}__].label}" placeholder="Position">
+                        </td>
+                        <td>
+                            <input class="form-control form-control-sm mono" type="text" aria-label="Column key"
+                                   th:field="*{fields[__${stat.index}__].fieldKey}" placeholder="position">
+                        </td>
+                        <td>
+                            <select class="form-select form-select-sm" aria-label="Source"
+                                    th:field="*{fields[__${stat.index}__].source}">
+                                <option th:each="source : ${sources}" th:value="${source}"
+                                        th:text="${sourceLabels.get(source.name())}">SUBJECT</option>
+                            </select>
+                        </td>
+                        <td>
+                            <input class="form-control form-control-sm mono" type="text" aria-label="Header name"
+                                   th:field="*{fields[__${stat.index}__].headerName}" placeholder="List-Id">
+                        </td>
+                        <td>
+                            <input class="form-control form-control-sm mono" type="text" aria-label="Regular expression"
+                                   th:field="*{fields[__${stat.index}__].pattern}" placeholder="New vacancy: (.+) in">
+                        </td>
+                        <td>
+                            <input class="form-control form-control-sm" type="number" min="0" aria-label="Capture group"
+                                   th:field="*{fields[__${stat.index}__].groupNo}">
+                        </td>
+                        <td>
+                            <select class="form-select form-select-sm" aria-label="Which hit to keep"
+                                    th:field="*{fields[__${stat.index}__].pick}">
+                                <option th:each="pick : ${picks}" th:value="${pick}" th:text="${pick}">FIRST</option>
+                            </select>
+                        </td>
+                        <td>
+                            <input class="form-control form-control-sm" type="text" aria-label="Separator"
+                                   th:field="*{fields[__${stat.index}__].separator}">
+                        </td>
+                        <td>
+                            <div class="form-check m-0">
+                                <input class="form-check-input mt-0" type="checkbox"
+                                       th:field="*{fields[__${stat.index}__].required}"
+                                       aria-label="Required column">
+                            </div>
+                        </td>
+                        <td>
+                            <button type="button" class="btn btn-outline-danger btn-sm" data-remove-column>Remove</button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-add-column>Add column</button>
+                <button type="submit" class="btn btn-primary btn-glow"
+                        th:text="${edit} ? 'Save changes' : 'Create report'">Create report
+                </button>
+                <a class="btn btn-outline-secondary" th:href="@{/reports}">Cancel</a>
+            </div>
+            <div class="form-text">
+                A group of <span class="mono">0</span> is the whole match, <span class="mono">1</span> the first
+                capture group. <span class="mono">Pick</span> decides what happens when the pattern hits more than
+                once, and <span class="mono">Joined by</span> glues those hits together. A required column that found
+                nothing makes the row report itself as not extracted - that is the signal that the template went out
+                of date.
+            </div>
+        </div>
+    </form>
+
+    <template id="condition-row-template">
+        <tr>
+            <td>
+                <select class="form-select form-select-sm" name="conditions[__INDEX__].field">
+                    <option th:each="field : ${conditionFields}" th:value="${field}" th:text="${field}">SUBJECT</option>
+                </select>
+            </td>
+            <td>
+                <select class="form-select form-select-sm" name="conditions[__INDEX__].operator">
+                    <option th:each="operator : ${operators}" th:value="${operator}"
+                            th:text="${operator}">CONTAINS</option>
+                </select>
+            </td>
+            <td>
+                <input class="form-control form-control-sm" type="text" name="conditions[__INDEX__].value">
+            </td>
+            <td>
+                <div class="form-check m-0">
+                    <input class="form-check-input mt-0" type="checkbox" name="conditions[__INDEX__].negate"
+                           aria-label="Invert condition">
+                </div>
+            </td>
+            <td>
+                <div class="form-check m-0">
+                    <input class="form-check-input mt-0" type="checkbox" name="conditions[__INDEX__].caseSensitive">
+                </div>
+            </td>
+            <td>
+                <button type="button" class="btn btn-outline-danger btn-sm" data-remove-condition>Remove</button>
+            </td>
+        </tr>
+    </template>
+
+    <template id="column-row-template">
+        <tr>
+            <td>
+                <input class="form-control form-control-sm" type="text" name="fields[__INDEX__].label"
+                       aria-label="Column label">
+            </td>
+            <td>
+                <input class="form-control form-control-sm mono" type="text" name="fields[__INDEX__].fieldKey"
+                       aria-label="Column key">
+            </td>
+            <td>
+                <select class="form-select form-select-sm" name="fields[__INDEX__].source" aria-label="Source">
+                    <option th:each="source : ${sources}" th:value="${source}"
+                            th:text="${sourceLabels.get(source.name())}">SUBJECT</option>
+                </select>
+            </td>
+            <td>
+                <input class="form-control form-control-sm mono" type="text" name="fields[__INDEX__].headerName"
+                       aria-label="Header name">
+            </td>
+            <td>
+                <input class="form-control form-control-sm mono" type="text" name="fields[__INDEX__].pattern"
+                       aria-label="Regular expression">
+            </td>
+            <td>
+                <input class="form-control form-control-sm" type="number" min="0" value="1"
+                       name="fields[__INDEX__].groupNo" aria-label="Capture group">
+            </td>
+            <td>
+                <select class="form-select form-select-sm" name="fields[__INDEX__].pick"
+                        aria-label="Which hit to keep">
+                    <option th:each="pick : ${picks}" th:value="${pick}" th:text="${pick}">FIRST</option>
+                </select>
+            </td>
+            <td>
+                <input class="form-control form-control-sm" type="text" name="fields[__INDEX__].separator"
+                       value=", " aria-label="Separator">
+            </td>
+            <td>
+                <div class="form-check m-0">
+                    <input class="form-check-input mt-0" type="checkbox" name="fields[__INDEX__].required"
+                           aria-label="Required column">
+                </div>
+            </td>
+            <td>
+                <button type="button" class="btn btn-outline-danger btn-sm" data-remove-column>Remove</button>
+            </td>
+        </tr>
+    </template>
+</main>
+</body>
+</html>

@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head(${table.report.name})}"></head>
+<body>
+<header th:replace="~{fragments/common :: nav('reports')}"></header>
+<main>
+    <div th:replace="~{fragments/common :: flash}"></div>
+
+    <div class="page-head">
+        <h1 class="power-on" th:text="${table.report.name}">LinkedIn easy apply</h1>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-secondary" th:href="@{/reports}">Back to list</a>
+            <a class="btn btn-outline-secondary" th:href="@{/reports/{id}/edit(id=${table.report.id})}">Edit template</a>
+        </div>
+    </div>
+
+    <p class="text-muted small reveal">
+        <span class="mono" th:text="${table.report.code}">linkedin-easy-apply</span>
+        ·
+        <span th:text="${table.total}">0</span> row(s),
+        <span th:text="${table.incompleteOnPage()}">0</span> of this page missing a required column.
+        Values are written by the processing job, so the table reads only what is stored.
+    </p>
+
+    <!-- ------------------------------------------------------------------ filters -->
+    <form class="card hoverable reveal mb-3" method="get"
+          th:action="@{/reports/{id}(id=${table.report.id})}">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-6 col-xl-4">
+                    <label class="form-label" for="filter-q">Search in subject, sender and values</label>
+                    <input class="form-control" type="text" id="filter-q" name="q" th:value="${filters.freeText}">
+                </div>
+                <div class="col-md-3 col-xl-2">
+                    <label class="form-label" for="filter-since">Received from</label>
+                    <input class="form-control" type="date" id="filter-since" name="since" th:value="${filters.since}">
+                </div>
+                <div class="col-md-3 col-xl-2">
+                    <label class="form-label" for="filter-until">Received until</label>
+                    <input class="form-control" type="date" id="filter-until" name="until" th:value="${filters.until}">
+                </div>
+                <div class="col-md-6 col-xl-2">
+                    <label class="form-label" for="filter-incomplete">Rows</label>
+                    <div class="form-check mt-2">
+                        <input class="form-check-input" type="checkbox" id="filter-incomplete" name="onlyIncomplete"
+                               value="true" th:checked="${filters.onlyIncomplete}">
+                        <label class="form-check-label" for="filter-incomplete">Only not fully extracted</label>
+                    </div>
+                </div>
+                <div class="col-md-6 col-xl-2">
+                    <label class="form-label" for="filter-size">Rows per page</label>
+                    <input class="form-control" type="number" id="filter-size" name="size" min="1" max="200"
+                           th:value="${table.size}">
+                </div>
+            </div>
+
+            <input type="hidden" name="sort" th:value="${filters.sort}">
+            <input type="hidden" name="desc" th:value="${filters.descending}">
+
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <button type="submit" class="btn btn-primary btn-glow">Apply filter</button>
+                <a class="btn btn-outline-secondary" th:href="@{/reports/{id}(id=${table.report.id})}">Reset</a>
+                <a class="btn btn-outline-secondary"
+                   th:href="@{'/reports/' + ${table.report.id} + '/csv' + ${table.query}}">Download CSV</a>
+            </div>
+        </div>
+    </form>
+
+    <!-- ------------------------------------------------------------------ the table -->
+    <div class="table-responsive reveal">
+        <table class="table table-hover align-middle">
+            <thead>
+            <tr>
+                <th scope="col" class="sortable" style="width: 185px">
+                    <a th:href="@{'/reports/' + ${table.report.id} + ${table.dateHref}}">
+                        Received<span class="dir" th:if="${table.dateSorted}"
+                                      th:text="${table.dateDescending} ? ' ▼' : ' ▲'"></span>
+                    </a>
+                </th>
+                <th scope="col">Subject</th>
+                <th scope="col" class="sortable" th:each="column : ${table.columns}">
+                    <a th:href="@{${column.sortHref}}">
+                        <span th:text="${column.label}">position</span>
+                        <span class="badge warn" th:if="${column.required}" title="Required column">req</span>
+                        <span class="dir" th:if="${column.sorted}"
+                              th:text="${column.descending} ? ' ▼' : ' ▲'"></span>
+                    </a>
+                </th>
+                <th scope="col" style="width: 120px">Original</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="row : ${table.items}">
+                <td class="small text-muted text-nowrap" th:text="${row.row.receivedAt}">2026-01-01T00:00:00Z</td>
+                <td>
+                    <a th:href="@{/messages/{id}(id=${row.row.messageId})}"
+                       th:text="${row.row.subject == null ? '(no subject)' : row.row.subject}">Subject</a>
+                    <div class="small mono text-muted" th:text="${row.row.fromAddr}">from@example.com</div>
+                    <div class="small mt-1" th:unless="${row.complete()}">
+                        <span class="badge err" th:each="key : ${row.missing}" th:text="${key}">position</span>
+                    </div>
+                </td>
+                <td th:each="column : ${table.columns}">
+                    <a class="report-value d-block mono small text-truncate"
+                       th:if="${column.key == table.report.linkField and row.link != null}"
+                       th:href="${row.link}" target="_blank" rel="noopener noreferrer nofollow"
+                       th:text="${row.link}">https://…</a>
+                    <span class="report-value d-block mono small"
+                          th:unless="${column.key == table.report.linkField and row.link != null}"
+                          th:text="${row.values.get(column.key)}">value</span>
+                    <span class="small text-muted" th:if="${row.values.get(column.key) == null}"
+                          th:text="${#lists.contains(row.missing, column.key)} ? 'not extracted' : '—'">not extracted</span>
+                </td>
+                <td>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-outline-secondary btn-sm"
+                           th:href="@{/messages/{id}(id=${row.row.messageId})}" title="Open the message">card</a>
+                        <a class="btn btn-outline-secondary btn-sm"
+                           th:href="@{/messages/{id}/eml(id=${row.row.messageId})}" title="Download the original">eml</a>
+                    </div>
+                </td>
+            </tr>
+            <tr th:if="${table.empty()}">
+                <td th:colspan="${table.columns.size() + 3}" class="empty-state">
+                    This report has no rows yet. New messages answer themselves while they are processed;
+                    messages that arrived earlier need the re-extract below, which reaches them through the
+                    conditions of the template.
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <nav class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3"
+         th:if="${table.totalPages > 1}" aria-label="Report pages">
+        <span class="small text-muted"
+              th:text="'Page ' + ${table.page} + ' of ' + ${table.totalPages} + ' · ' + ${table.total} + ' row(s)'"></span>
+        <ul class="pagination pagination-sm mb-0">
+            <li class="page-item" th:if="${table.hasPrevious()}">
+                <a class="page-link"
+                   th:href="@{'/reports/' + ${table.report.id} + ${table.query} + (${table.query.isEmpty()} ? '?' : '&') + 'page=' + ${table.page - 1}}">Previous</a>
+            </li>
+            <li class="page-item disabled" th:unless="${table.hasPrevious()}">
+                <span class="page-link">Previous</span>
+            </li>
+            <li class="page-item" th:if="${table.hasNext()}">
+                <a class="page-link"
+                   th:href="@{'/reports/' + ${table.report.id} + ${table.query} + (${table.query.isEmpty()} ? '?' : '&') + 'page=' + ${table.page + 1}}">Next</a>
+            </li>
+            <li class="page-item disabled" th:unless="${table.hasNext()}">
+                <span class="page-link">Next</span>
+            </li>
+        </ul>
+    </nav>
+
+    <!-- ------------------------------------------------------------------ re-extract -->
+    <div class="card reveal mt-3">
+        <div class="card-header">Re-extract with the saved template</div>
+        <div class="card-body">
+            <p class="small text-muted">
+                Editing a template does not rewrite the values it already produced, and a template written today
+                says nothing about the mail of last month. This queues both again - the rows of this report and
+                the newest messages its conditions could still claim - so the job answers them with the template
+                as it is now.
+            </p>
+            <form class="d-flex flex-wrap align-items-end gap-2" method="post"
+                  th:action="@{/reports/{id}/reextract(id=${table.report.id})}">
+                <div>
+                    <label class="form-label" for="reextract-limit">Newest messages</label>
+                    <input class="form-control form-control-sm" type="number" id="reextract-limit" name="limit"
+                           min="1" th:max="${maxBulkReprocess}" th:value="${maxBulkReprocess}" style="width: 140px">
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm btn-glow">Re-extract</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ------------------------------------------------------------------ template test -->
+    <div class="card reveal mt-3">
+        <div class="card-header">Test the template on one message</div>
+        <div class="card-body">
+            <p class="small text-muted">
+                Reads the stored EML of one message and shows every column of the template, whether or not the
+                message belongs to this report. Nothing is written.
+            </p>
+            <form class="d-flex flex-wrap gap-2" method="get"
+                  th:action="@{/reports/{id}/test(id=${table.report.id})}">
+                <input class="form-control form-control-sm" type="number" name="messageId" min="1"
+                       placeholder="Message id" th:value="${testedMessageId}" style="max-width: 180px">
+                <button type="submit" class="btn btn-primary btn-sm btn-glow">Run test</button>
+            </form>
+
+            <div th:if="${testResult}" class="mt-4">
+                <div class="alert" th:classappend="${testResult.matched} ? 'alert-success' : 'alert-danger'"
+                     th:text="${testResult.summary}">summary</div>
+                <p class="small mono text-muted" th:text="${testResult.definition}">FROM_DOMAIN IN_LIST …</p>
+                <div class="table-responsive" th:if="${not #lists.isEmpty(testResult.columns)}">
+                    <table class="table table-sm align-middle">
+                        <thead>
+                        <tr>
+                            <th>Column</th>
+                            <th>Key</th>
+                            <th>Source</th>
+                            <th>Extracted</th>
+                            <th style="width: 110px">Result</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="answer : ${testResult.columns}">
+                            <td>
+                                <span th:text="${answer.label}">Position</span>
+                                <span class="badge warn" th:if="${answer.required}">req</span>
+                            </td>
+                            <td class="mono small" th:text="${answer.fieldKey}">position</td>
+                            <td class="mono small" th:text="${answer.source}">SUBJECT</td>
+                            <td class="mono small" th:text="${answer.value} ?: '—'">Engineer</td>
+                            <td>
+                                <span class="badge ok" th:if="${answer.matched}">extracted</span>
+                                <span class="badge err" th:unless="${answer.matched}">not extracted</span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+</body>
+</html>
