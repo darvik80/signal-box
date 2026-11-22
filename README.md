@@ -8,6 +8,8 @@ files them into virtual folders for later manual triage.
 - **Transport** — Spring Integration mail adapters, one polling flow per account mailbox.
 - **Processing** — Spring Batch chunk job over the durable `RECEIVED` queue.
 - **Classification** — a hybrid pipeline: code detectors *and* rules edited in the UI.
+- **Reports** — user-defined templates that extract named columns out of messages while they are processed, so
+  the answers can be sorted, filtered and exported long after the mail was read.
 - **UI** — server-side Thymeleaf over Bootstrap 5, packaged inside the jar as a webjar; plain forms, a
   few lines of vanilla JavaScript, a dark neon theme, works offline.
 - **MCP** — the same operations published over the Model Context Protocol for agents and other clients,
@@ -28,10 +30,10 @@ PollScheduler ──► ImapMailReceiver/Pop3MailReceiver (Spring Integration, 1
                  mail_message(PROCESSED) + mail_message_folder + processing_event
                         │
                         ▼
-                 Thymeleaf UI: /, /messages, /folders, /rules, /processors, /accounts, /jobs, /settings
+                 Thymeleaf UI: /, /messages, /folders, /rules, /reports, /processors, /accounts, /jobs, /settings
                         │
                         ▼  bearer token, its own servlet on /mcp
-                 MCP client: 41 tools over the same services the pages call
+                 MCP client: 48 tools over the same services the pages call
 ```
 
 The adapter is never the processing point: a message is persisted to the database (plus its EML file)
@@ -77,7 +79,9 @@ Open <http://localhost:8080>, log in as `admin` / your password, then:
 3. **Accounts → Poll now** to fetch immediately instead of waiting for the poll interval.
 4. **Dashboard → Process now** (or wait for the trigger) to run `processMailJob`.
 5. **Messages** — filter, open a message, change `review status`, add/remove folders, download the EML.
-6. **Settings → MCP** — issue a token when an MCP client (an assistant on another machine) needs access.
+6. **Reports** — open `linkedin-easy-apply`, sort a column, filter the rows that did not extract, download the
+   CSV, or `Re-extract` to apply an edited template to the messages that arrived before it.
+7. **Settings → MCP** — issue a token when an MCP client (an assistant on another machine) needs access.
 
 ### Reading a message
 
@@ -172,6 +176,41 @@ folder, `stop_on_match`, and any number of conditions.
 `ANY_HEADER` takes `Header-Name: pattern` as its value. Regexes are compiled once and cached; an
 invalid pattern is rejected when the rule is saved.
 
+## Reports
+
+A report is a template of questions rather than a saved query: its **conditions** decide which messages it is
+about, its **columns** decide what is extracted from them. The condition language is the one of the rules page -
+same fields, same operators, one evaluator - so a report scopes itself to messages exactly the way a folder rule
+would.
+
+Extraction runs inside `processMailJob`, in the same pass that files the message, and the values are written to
+`message_report_value`. That is the whole point: the table on `/reports/{id}` reads stored rows, so a column is
+sortable, the free-text filter searches the values, `CSV` exports them and the MCP tools return them - none of
+which opens an `.eml` again.
+
+| Column property | Meaning |
+|---|---|
+| `source` | where the pattern is applied: `SUBJECT`, `BODY`, `HTML`, `LINK`, `HEADER`, `FROM`, `LIST_ID` |
+| `pattern` / `group_no` | the regex and which capture group to keep; group `0` is the whole match |
+| `pick` / `separator` | `FIRST`, `LAST` or `ALL` hits, glued by `separator` when all of them are kept |
+| `required` | a required column that found nothing marks the row incomplete |
+
+An incomplete row is the useful signal: `not extracted` distinguishes "this sender no longer writes what the
+pattern was written against" from "this message happens to have no such field", and the list page counts those
+rows per template. A pattern that fails to compile matches nothing rather than failing the message.
+
+`LINK` is the one source that reads structure instead of text: it collects the `href`/`src` of the HTML part and
+the bare URLs written in the body, decodes the entities a mail client leaves inside an attribute and unfolds a
+redirect wrapper whose query parameter says `url`, `u`, `link`, `target…` or `redirect…` - because in a job alert
+the apply address is carried inside the campaign counter rather than spelled out in prose. Anchors, `mailto:` and
+`cid:` references are left out: they address the message, not something a reader can act on.
+
+One template ships with the database, `linkedin-easy-apply`: which post, at which company, and the link to apply,
+over messages whose sender domain is a LinkedIn one. Editing it on `/reports/{id}/edit` does not rewrite the rows
+it already produced, and a template created today says nothing about last month's mail until it is replayed:
+**Re-extract** queues the stored rows of the template plus the newest messages its conditions can still claim,
+with the same cap as the bulk reprocess of the message browser.
+
 ## MCP endpoint
 
 Every operation of the UI is published over the Model Context Protocol as well, so an agent can search and triage
@@ -205,6 +244,7 @@ tool that `tools/list` had hidden.
 | messages | `messages_search`, `messages_get`, `messages_body`, `messages_eml`, `messages_attachment` | `messages_review`, `messages_assign`, `messages_unassign` | `messages_reprocess`, `messages_reprocess_filter` |
 | rules | `rules_list`, `rules_get`, `rules_history`, `rules_test` | `rules_create`, `rules_update`, `rules_toggle`, `rules_delete` | — |
 | processors | `processors_list` | `processors_update` | — |
+| reports | `reports_list`, `reports_get`, `reports_rows` | `reports_create`, `reports_update`, `reports_delete` | `reports_toggle`, `reports_reextract` |
 | jobs | `jobs_list`, `jobs_get` | — | `jobs_run_processing`, `jobs_run_audit` |
 | status | `status_dashboard`, `status_storage` | — | — |
 
@@ -278,11 +318,11 @@ staging files.
 .\gradlew.bat test
 ```
 
-The suite is offline and uses throwaway directories: unit tests for the cipher, the condition matrix, the EML
-store, the header extractor, the body reader and the HTML sanitizer that makes a mail body safe to carry inside a
-signed-in page, the detector registry and the token lifecycle, plus one ordered integration test that
-talks to an embedded GreenMail server (IMAP and POP3), runs the real batch job, exercises the storage audit and
-asserts that every page renders for the administrator. A second one drives the MCP endpoint over real HTTP -
+The suite is offline and uses throwaway directories: unit tests for the cipher, the condition matrix, the report
+extractor, the EML store, the header extractor, the body reader and the HTML sanitizer that makes a mail body safe
+to carry inside a signed-in page, the detector registry and the token lifecycle, plus one ordered integration test
+that talks to an embedded GreenMail server (IMAP and POP3), runs the real batch job, exercises the storage audit
+and asserts that every page renders for the administrator. A second one drives the MCP endpoint over real HTTP -
 hand-written JSON-RPC, the session handshake, the per-token tool list and the scope check - because the transport
 is a servlet of its own that MockMvc never reaches.
 
@@ -291,16 +331,18 @@ is a servlet of its own that MockMvc never reaches.
 ```
 src/main/java/dev/cogitor/signal
 ├── config        AppProperties, SecurityConfig, DotEnvInitializer, BatchConfig, IntegrationConfig
-├── domain        records: MailAccount, MailMessage, VirtualFolder, MailRule, Detection…
+├── domain        records: MailAccount, MailMessage, VirtualFolder, MailRule, ReportDefinition, Detection…
 ├── repository    MyBatis mapper interfaces, statements in resources/mybatis
 ├── mail          PasswordCipher, MailReceiverFactory, MailFlowRegistrar, MailIngestService, EmlStore
-├── detect        MailDetector, DetectorRegistry, RuleDetector, RuleConditionEvaluator, detectors/
+├── detect        MailDetector, DetectorRegistry, RuleDetector, RuleConditionEvaluator, ReportExtractor,
+│                 ReportCache, detectors/
 ├── batch         ProcessMailJobConfig, readers/writers, JobLaunchService, storage audit
 ├── mcp           ApiTokenService, AccessTokenFilter, McpContext, tool/ (DSL, registry, one class per area)
 ├── scheduler     ProcessingTrigger, StorageAuditTrigger
 └── web           controllers, forms, query services
 src/main/resources
-├── templates/    layout, dashboard, accounts, folders, rules, processors, messages, jobs, settings (+ settings/mcp)
+├── templates/    layout, dashboard, accounts, folders, rules, reports, processors, messages, jobs,
+│                 settings (+ settings/mcp)
 ├── static/       css/app.css, js/app.js
 └── db/           schema.sql, seed.sql, batch-schema-sqlite.sql
 ```
@@ -318,6 +360,7 @@ src/main/resources
 | `Test connection` passes but every poll fails on one mailbox | the test opens the folders the account polls as well; a name the server does not have is reported there, and `accounts_mailboxes` lists the ones it does |
 | Folders stay empty although a detector is enabled | an enabled detector with no default folder classifies nothing; `/processors` marks the row and `processors_list` returns the same notice |
 | Body preview shows a wall of URLs | the message was read before its HTML part was rendered, or it has none; the Formatted tab only appears when a cleaned HTML body exists, and `messages_body` with `part=html` returns the stored part |
+| A report table stays empty, or every row shows `not extracted` | the template does not match the mail it is pointed at, or its pattern no longer compiles against the markup the sender uses: `Test the template on one message` shows what each column found, and Re-extract replays the saved template over the messages its conditions select |
 | `SQLITE_BUSY` in the log | lower `hikari.maximum-pool-size`; writes are already serialized |
 | Batch job stays `STARTED` | only one execution runs at a time; wait for it, or check the stale execution in `/jobs` |
 | MCP client gets `401` | no token was presented, or it is unknown, disabled or expired; the token state is on `/settings/mcp`, and `signalbox.mcp.enabled=false` refuses every call |

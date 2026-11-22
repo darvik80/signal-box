@@ -48,13 +48,14 @@
         ORDER BY report_id, position, id
     </select>
 
-    <insert id="insertReport" resultType="long">
+    <!-- RETURNING makes the write a query, which is what the mapper DTD only allows on a select element. -->
+    <select id="insertReport" resultType="long">
         INSERT INTO report_definition (code, name, enabled, priority, match_mode, link_field,
                                        created_at, updated_at)
         VALUES (#{code}, #{name}, #{enabled}, #{priority}, #{matchMode}, #{linkField},
                 #{createdAt}, #{updatedAt})
         RETURNING id
-    </insert>
+    </select>
 
     <update id="updateReport">
         UPDATE report_definition

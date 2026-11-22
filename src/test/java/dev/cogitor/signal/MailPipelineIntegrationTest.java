@@ -21,8 +21,10 @@ import dev.cogitor.signal.repository.AccountRepository;
 import dev.cogitor.signal.repository.FolderRepository;
 import dev.cogitor.signal.repository.MessageFilter;
 import dev.cogitor.signal.repository.MessageFolderRepository;
+import dev.cogitor.signal.repository.MessageReportRepository;
 import dev.cogitor.signal.repository.MessageRepository;
 import dev.cogitor.signal.repository.ProcessingEventRepository;
+import dev.cogitor.signal.repository.ReportRepository;
 import dev.cogitor.signal.web.AccountService;
 import dev.cogitor.signal.web.FolderForm;
 import dev.cogitor.signal.web.FolderService;
@@ -48,6 +50,7 @@ import org.springframework.batch.core.step.StepExecution;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -90,6 +93,9 @@ class MailPipelineIntegrationTest {
     private static final String ADDRESS = "inbox@example.org";
     private static final String SUBJECT = "Invoice 2026-11 ready";
     private static final String DIGEST_SUBJECT = "Quarterly digest with a logo";
+    private static final String JOB_SUBJECT = "New job: Senior Engineer at Acme GmbH";
+    private static final String OUTDATED_JOB_SUBJECT = "New job: Staff Engineer at Bolt GmbH";
+    private static final String APPLY_LINK = "https://www.linkedin.com/jobs/view/1234567890";
 
     /** One pixel: the smallest picture a mail template can carry, and the only part a cid may point at. */
     private static final byte[] PNG = Base64.getDecoder().decode(
@@ -117,6 +123,10 @@ class MailPipelineIntegrationTest {
     private MessageFolderRepository messageFolders;
     @Autowired
     private ProcessingEventRepository events;
+    @Autowired
+    private ReportRepository reportDefinitions;
+    @Autowired
+    private MessageReportRepository answers;
     @Autowired
     private FolderRepository folders;
     @Autowired
@@ -566,6 +576,166 @@ class MailPipelineIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    /**
+     * The feature the report tables exist for: a template configured in the database, answered during the very
+     * batch pass that files the message, and read back as rows - without a single EML opened. The alert is the
+     * hard case, because the address the row is worth is written nowhere but inside a tracker link.
+     */
+    @Test
+    @Order(15)
+    void aConfiguredTemplateAnswersTheMessagesItScopes() throws Exception {
+        long reportId = reportDefinitions.findByCode("linkedin-easy-apply").orElseThrow().id();
+        long alertId = deliverJobAlert(JOB_SUBJECT, true);
+
+        assertThat(launcher.launchPending("test").started()).isTrue();
+
+        List<MessageReportRepository.Value> answered = answers.valuesFor(reportId, List.of(alertId)).get(alertId);
+        assertThat(answered).hasSize(3);
+        assertThat(answered).allSatisfy(value -> assertThat(value.matched()).isTrue());
+        assertThat(answered).extracting(MessageReportRepository.Value::value)
+                .contains("Senior Engineer", "Acme GmbH", APPLY_LINK);
+        assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(1);
+        assertThat(answers.countRows(reportId, null, null, null, true)).isZero();
+
+        // the table page carries the values, the reference back to the original and the link to apply
+        String page = mockMvc.perform(get("/reports/linkedin-easy-apply").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(page).contains("/messages/" + alertId, JOB_SUBJECT, "Acme GmbH", APPLY_LINK);
+        assertThat(page).doesNotContain("not extracted");
+
+        byte[] csv = mockMvc.perform(get("/reports/" + reportId + "/csv").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                        org.hamcrest.Matchers.containsString("report-linkedin-easy-apply.csv")))
+                .andReturn().getResponse().getContentAsByteArray();
+        // the byte order mark is what makes a spreadsheet read the file as UTF-8
+        assertThat(csv[0]).isEqualTo((byte) 0xEF);
+        assertThat(csv[1]).isEqualTo((byte) 0xBB);
+        assertThat(csv[2]).isEqualTo((byte) 0xBF);
+        assertThat(new String(csv, StandardCharsets.UTF_8)).contains(JOB_SUBJECT, "Acme GmbH", APPLY_LINK);
+
+        // a sender that changed its markup leaves a row nobody can act on, and the report says which column
+        long outdatedId = deliverJobAlert(OUTDATED_JOB_SUBJECT, false);
+        assertThat(launcher.launchPending("test").started()).isTrue();
+
+        String incomplete = mockMvc.perform(get("/reports/" + reportId).param("onlyIncomplete", "true")
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(incomplete).contains("/messages/" + outdatedId, "apply_link", "not extracted");
+        assertThat(incomplete).doesNotContain("/messages/" + alertId);
+        assertThat(answers.countRows(reportId, null, null, null, true)).isEqualTo(1);
+
+        // the editor looks at one message before the row is written anywhere: nothing here is stored
+        String tested = mockMvc.perform(get("/reports/" + reportId + "/test").param("messageId", String.valueOf(alertId))
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(tested).contains("FROM_DOMAIN IN_LIST", "Senior Engineer", APPLY_LINK, "extracted");
+    }
+
+    /**
+     * The editor of a template and the re-extract that applies it to the archive it was written after. Both job
+     * alerts of the previous order were classified while only the seeded template existed, so a template created
+     * now can reach them through its conditions or not at all.
+     */
+    @Test
+    @Order(16)
+    void aTemplateWrittenAfterTheFactIsReplayedOverTheMessagesItScopes() throws Exception {
+        String list = mockMvc.perform(get("/reports").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(list).contains("linkedin-easy-apply", "not extracted", "/reports/new");
+
+        // a rejected save returns the editor with what was typed rather than with an empty form
+        String rejected = mockMvc.perform(post("/reports")
+                        .with(user("admin").roles("ADMIN")).with(csrf())
+                        .param("code", "Job Boards")
+                        .param("name", "Job boards")
+                        .param("priority", "10")
+                        .param("conditions[0].field", "FROM_DOMAIN")
+                        .param("conditions[0].operator", "EQUALS")
+                        .param("conditions[0].value", "linkedin.com")
+                        .param("fields[0].fieldKey", "Position")
+                        .param("fields[0].label", "Position")
+                        .param("fields[0].source", "SUBJECT")
+                        .param("fields[0].pattern", "(?i)job: (.+) at")
+                        .param("fields[0].required", "true"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(rejected).contains("Job Boards", "(?i)job: (.+) at", "invalid-feedback");
+        assertThat(reportDefinitions.findByCode("job-boards")).isEmpty();
+
+        mockMvc.perform(post("/reports")
+                        .with(user("admin").roles("ADMIN")).with(csrf())
+                        .param("code", "job-boards")
+                        .param("name", "Job boards")
+                        .param("priority", "10")
+                        .param("conditions[0].field", "FROM_DOMAIN")
+                        .param("conditions[0].operator", "EQUALS")
+                        .param("conditions[0].value", "linkedin.com")
+                        .param("fields[0].fieldKey", "position")
+                        .param("fields[0].label", "Position")
+                        .param("fields[0].source", "SUBJECT")
+                        .param("fields[0].pattern", "(?i)job: (.+) at")
+                        .param("fields[0].required", "true"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("message"));
+
+        long boardId = reportDefinitions.findByCode("job-boards").orElseThrow().id();
+        // the template is two messages younger than the mail it was written for
+        assertThat(answers.countRows(boardId, null, null, null, false)).isZero();
+
+        mockMvc.perform(post("/reports/" + boardId + "/reextract")
+                        .with(user("admin").roles("ADMIN")).with(csrf())
+                        .param("limit", "50"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/reports/" + boardId));
+
+        assertThat(answers.countRows(boardId, null, null, null, false)).isEqualTo(2);
+        String replayed = mockMvc.perform(get("/reports/" + boardId).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(replayed).contains("Senior Engineer", "Staff Engineer");
+
+        String editor = mockMvc.perform(get("/reports/" + boardId + "/edit").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(editor).contains("job-boards", "(?i)job: (.+) at", "Edit report");
+
+        mockMvc.perform(post("/reports/" + boardId)
+                        .with(user("admin").roles("ADMIN")).with(csrf())
+                        .param("code", "job-boards")
+                        .param("name", "Job boards renamed")
+                        .param("conditions[0].field", "FROM_DOMAIN")
+                        .param("conditions[0].operator", "EQUALS")
+                        .param("conditions[0].value", "linkedin.com")
+                        .param("fields[0].fieldKey", "position")
+                        .param("fields[0].label", "Position")
+                        .param("fields[0].source", "SUBJECT")
+                        .param("fields[0].pattern", "(?i)job: (.+) at"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/reports/" + boardId));
+        assertThat(reportDefinitions.findById(boardId).orElseThrow().name()).isEqualTo("Job boards renamed");
+
+        // pausing keeps the answers: an operator switches extraction off, not the history away
+        mockMvc.perform(post("/reports/" + boardId + "/toggle")
+                        .with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/reports/" + boardId));
+        assertThat(reportDefinitions.findById(boardId).orElseThrow().enabled()).isFalse();
+        assertThat(answers.countRows(boardId, null, null, null, false)).isEqualTo(2);
+
+        mockMvc.perform(post("/reports/" + boardId + "/delete")
+                        .with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/reports"));
+        assertThat(reportDefinitions.findByCode("job-boards")).isEmpty();
+        // the rows of a template go with it, the messages stay
+        assertThat(answers.countRows(boardId, null, null, null, false)).isZero();
+    }
+
     private FolderForm folder(String code, String name) {
         FolderForm form = FolderForm.empty();
         form.setCode(code);
@@ -678,6 +848,37 @@ class MailPipelineIntegrationTest {
         assertThat(poll.pollNow(account()).errors()).isEmpty();
         return messages.findPage(MessageFilter.none(), 200, 0).stream()
                 .filter(candidate -> DIGEST_SUBJECT.equals(candidate.subject()))
+                .findFirst().orElseThrow().id();
+    }
+
+    /**
+     * A job alert as the sender really writes it: the apply button is a campaign counter whose {@code url}
+     * parameter carries the posting, and the ampersand of that counter is left as the entity markup requires.
+     */
+    private long deliverJobAlert(String subject, boolean withApplyLink) throws Exception {
+        String href = withApplyLink
+                ? "https://www.linkedin.com/email/redirect?trk=email&amp;url=https%3A%2F%2Fwww.linkedin.com"
+                + "%2Fjobs%2Fview%2F1234567890"
+                : "https://www.linkedin.com/talent/email/preferences?trk=email";
+        String html = "<html><body><p>" + subject + "</p><a href=\"" + href + "\">Apply now</a></body></html>";
+
+        Properties properties = new Properties();
+        properties.setProperty("mail.smtp.host", "127.0.0.1");
+        properties.setProperty("mail.smtp.port", String.valueOf(GREEN_MAIL.getSmtp().getPort()));
+        MimeMessage message = new MimeMessage(Session.getInstance(properties));
+        message.setFrom(new InternetAddress("career@linkedin.com", "LinkedIn Jobs", StandardCharsets.UTF_8.name()));
+        message.setRecipients(Message.RecipientType.TO, ADDRESS);
+        message.setSubject(subject, StandardCharsets.UTF_8.name());
+        message.setContent(html, "text/html; charset=UTF-8");
+        message.saveChanges();
+        try (Transport transport = Session.getInstance(properties).getTransport("smtp")) {
+            transport.connect("127.0.0.1", GREEN_MAIL.getSmtp().getPort(), null, null);
+            transport.sendMessage(message, message.getAllRecipients());
+        }
+
+        assertThat(poll.pollNow(account()).errors()).isEmpty();
+        return messages.findPage(MessageFilter.none(), 200, 0).stream()
+                .filter(candidate -> subject.equals(candidate.subject()))
                 .findFirst().orElseThrow().id();
     }
 

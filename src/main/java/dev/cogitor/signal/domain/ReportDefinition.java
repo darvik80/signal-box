@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
  * that kind is asked for.
  *
  * <p>A report is a reader of the archive rather than a classifier - it never moves a message anywhere - so the
- * pipeline writes its values next to the assignments instead of instead of them. The predicates are the same
+ * pipeline writes its values next to the folder assignments of the same message. The predicates are the same
  * {@link RuleCondition} language the Rules page edits, which is what lets a report be scoped to exactly the
  * folder a rule already builds.
  */

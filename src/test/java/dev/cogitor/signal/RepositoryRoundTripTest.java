@@ -4,6 +4,8 @@ import dev.cogitor.signal.domain.MailAccount;
 import dev.cogitor.signal.domain.MailMessage;
 import dev.cogitor.signal.domain.MailRule;
 import dev.cogitor.signal.domain.MailboxState;
+import dev.cogitor.signal.domain.ReportDefinition;
+import dev.cogitor.signal.domain.ReportField;
 import dev.cogitor.signal.domain.RuleCondition;
 import dev.cogitor.signal.domain.RuleRevision;
 import dev.cogitor.signal.domain.VirtualFolder;
@@ -12,9 +14,11 @@ import dev.cogitor.signal.repository.FolderRepository;
 import dev.cogitor.signal.repository.MailboxStateRepository;
 import dev.cogitor.signal.repository.MessageFilter;
 import dev.cogitor.signal.repository.MessageFolderRepository;
+import dev.cogitor.signal.repository.MessageReportRepository;
 import dev.cogitor.signal.repository.MessageRepository;
 import dev.cogitor.signal.repository.ProcessingEventRepository;
 import dev.cogitor.signal.repository.ProcessorConfigRepository;
+import dev.cogitor.signal.repository.ReportRepository;
 import dev.cogitor.signal.repository.RuleRepository;
 import dev.cogitor.signal.repository.RuleRevisionRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +39,7 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Round trip through SQLite for every mapper statement the pipeline tests never reach.
@@ -75,6 +80,10 @@ class RepositoryRoundTripTest {
     private ProcessorConfigRepository configs;
     @Autowired
     private RuleRevisionRepository revisions;
+    @Autowired
+    private ReportRepository reports;
+    @Autowired
+    private MessageReportRepository answers;
 
     /**
      * Timestamps are stored truncated to seconds, so fixtures use the same precision as the type handler.
@@ -523,6 +532,162 @@ class RepositoryRoundTripTest {
     }
 
     @Test
+    @DisplayName("report templates: predicates, columns and the code uniqueness")
+    void reportDefinitionRoundTrip() {
+        long id = reports.insert(report("roundtrip-report", true, 7, List.of(
+                condition(RuleCondition.Field.FROM_DOMAIN, RuleCondition.Operator.EQUALS, "linkedin.com", false),
+                condition(RuleCondition.Field.LIST_ID, RuleCondition.Operator.CONTAINS, "jobs.example", false,
+                        true)), List.of(
+                column("position", ReportField.Source.SUBJECT, null, "job: (.+)", 1, ReportField.Pick.FIRST, true),
+                column("apply_link", ReportField.Source.LINK, null, "linkedin\\.com/jobs/(\\d+)", 1,
+                        ReportField.Pick.FIRST, true))));
+
+        ReportDefinition loaded = reports.findById(id).orElseThrow();
+        assertThat(loaded.name()).isEqualTo("Roundtrip-report");
+        assertThat(loaded.priority()).isEqualTo(7);
+        assertThat(loaded.matchMode()).isEqualTo(MailRule.MatchMode.ALL);
+        assertThat(loaded.linkField()).isEqualTo("apply_link");
+        assertThat(loaded.conditions()).extracting(RuleCondition::position).containsExactly(0, 1);
+        assertThat(loaded.conditions().getFirst().value()).isEqualTo("linkedin.com");
+        // the inverted predicate keeps both its flag and its operand
+        assertThat(loaded.conditions().getLast().negate()).isTrue();
+        assertThat(loaded.fields()).extracting(ReportField::fieldKey).containsExactly("position", "apply_link");
+        ReportField link = loaded.fields().getLast();
+        assertThat(link.source()).isEqualTo(ReportField.Source.LINK);
+        assertThat(link.headerName()).isNull();
+        assertThat(link.groupNo()).isEqualTo(1);
+        assertThat(link.required()).isTrue();
+        assertThat(loaded.definition())
+                .isEqualTo("FROM_DOMAIN EQUALS linkedin.com AND NOT LIST_ID CONTAINS jobs.example");
+        assertThat(loaded.createdAt()).isEqualTo(base);
+        assertThat(loaded.updatedAt()).isEqualTo(base);
+
+        assertThat(reports.codeTaken("roundtrip-report", null)).isTrue();
+        assertThat(reports.codeTaken("roundtrip-report", id)).isFalse();
+        // excluding another row cannot make a taken code free
+        assertThat(reports.codeTaken("roundtrip-report", seededReportId())).isTrue();
+        assertThat(reports.codeTaken("brand-new-report", null)).isFalse();
+        assertThat(reports.findByCode("roundtrip-report")).isPresent();
+        assertThat(reports.findByCode("no-such-report")).isEmpty();
+        assertThat(reports.findById(-1L)).isEmpty();
+
+        // priority orders the templates, and the paused one stays out of the extraction snapshot
+        long paused = reports.insert(report("paused-report", false, 6, List.of(), List.of()));
+        assertThat(reports.findEnabled()).extracting(ReportDefinition::id).startsWith(id).doesNotContain(paused);
+        assertThat(reports.findAll()).extracting(ReportDefinition::id).contains(id, paused);
+
+        // an update rewrites the columns instead of appending to them, so a renamed key leaves no ghost behind
+        reports.update(loaded.toBuilder()
+                .name("renamed-report")
+                .fields(List.of(column("company", ReportField.Source.SUBJECT, "X-Mailer", "at (.+)", 2,
+                        ReportField.Pick.LAST, false)))
+                .build());
+        ReportDefinition updated = reports.findById(id).orElseThrow();
+        assertThat(updated.name()).isEqualTo("renamed-report");
+        assertThat(updated.conditions()).hasSize(2);
+        assertThat(updated.fields()).singleElement().satisfies(field -> {
+            assertThat(field.fieldKey()).isEqualTo("company");
+            assertThat(field.headerName()).isEqualTo("X-Mailer");
+            assertThat(field.groupNo()).isEqualTo(2);
+            assertThat(field.pick()).isEqualTo(ReportField.Pick.LAST);
+            assertThat(field.required()).isFalse();
+        });
+        assertThat(updated.updatedAt()).isAfterOrEqualTo(base);
+        // the stamp of the update comes from the statement argument, exactly as the accounts do it
+        Instant stamped = base.plusSeconds(60);
+        reports.updateReport(updated, stamped);
+        assertThat(reports.findById(id).orElseThrow().updatedAt()).isEqualTo(stamped);
+
+        reports.delete(id);
+        assertThat(reports.findById(id)).isEmpty();
+        assertThat(reports.selectAllConditions()).noneSatisfy(condition ->
+                assertThat(condition.ruleId()).isEqualTo(id));
+        reports.delete(paused);
+    }
+
+    @Test
+    @DisplayName("message report values: idempotent writes, sorted pages and the retirement of a template")
+    void messageReportValues() {
+        long reportId = reports.insert(report("extracted", true, 5, List.of(), List.of(
+                column("position", ReportField.Source.SUBJECT, null, "(.+)", 1, ReportField.Pick.FIRST, true),
+                column("company", ReportField.Source.SUBJECT, null, "at (.+)", 1, ReportField.Pick.FIRST, true))));
+        long first = message("e-1", base);
+        long second = message("e-2", base.plusSeconds(60));
+        answers.persist(first, List.of(extraction(first, reportId, true, "Engineer", "Beta")));
+        // a column that stopped hitting is stored as an unmatched null instead of being left out
+        answers.persist(second, List.of(new MessageReportRepository.Extraction(second, reportId, 11L, false,
+                List.of(
+                        new MessageReportRepository.Value("position", "Clerk", true),
+                        new MessageReportRepository.Value("company", null, false)))));
+
+        assertThat(answers.valuesFor(reportId, List.of(first, second)).get(first))
+                .extracting(MessageReportRepository.Value::fieldKey, MessageReportRepository.Value::value)
+                .containsExactly(tuple("position", "Engineer"), tuple("company", "Beta"));
+        assertThat(answers.valuesFor(reportId, List.of(second)).get(second)).last()
+                .satisfies(value -> {
+                    assertThat(value.matched()).isFalse();
+                    assertThat(value.value()).isNull();
+                });
+        assertThat(answers.valuesFor(reportId, List.of())).isEmpty();
+
+        // the stored column is what a page is sorted and searched by, without reading a single EML
+        assertThat(answers.rows(reportId, null, null, null, false, "company", true, 10, 0))
+                .extracting(MessageReportRepository.RowView::messageId).containsExactly(first, second);
+        assertThat(answers.rows(reportId, null, null, null, false, "company", false, 10, 0))
+                .extracting(MessageReportRepository.RowView::messageId).containsExactly(second, first);
+        assertThat(answers.rows(reportId, null, null, null, false, null, true, 10, 0))
+                .extracting(MessageReportRepository.RowView::subject, MessageReportRepository.RowView::fromAddr)
+                .containsExactly(tuple("subject e-2", "e-2@example.com"), tuple("subject e-1", "e-1@example.com"));
+        assertThat(answers.rows(reportId, "beta", null, null, false, null, true, 10, 0)).singleElement()
+                .satisfies(row -> assertThat(row.messageId()).isEqualTo(first));
+        assertThat(answers.rows(reportId, null, base.plusSeconds(30), null, false, null, true, 10, 0))
+                .singleElement().satisfies(row -> assertThat(row.messageId()).isEqualTo(second));
+        assertThat(answers.rows(reportId, null, null, base.plusSeconds(30), false, null, true, 10, 0))
+                .singleElement().satisfies(row -> assertThat(row.messageId()).isEqualTo(first));
+        assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(2);
+        assertThat(answers.countRows(reportId, null, null, null, true)).isEqualTo(1);
+        assertThat(answers.countRows(reportId, "nothing-matches", null, null, false)).isZero();
+        assertThat(answers.rows(reportId, null, null, null, false, null, true, 1, 1)).singleElement()
+                .satisfies(row -> assertThat(row.complete()).isTrue());
+        assertThat(answers.rows(-1L, null, null, null, false, null, true, 10, 0)).isEmpty();
+
+        // reprocessing overwrites the header instead of accumulating answer sets
+        answers.persist(first, List.of(extraction(first, reportId, true, "Engineer", "Beta")));
+        assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(2);
+        // renaming a column drops its old rows rather than keeping a ghost key
+        answers.persist(first, List.of(new MessageReportRepository.Extraction(first, reportId, 12L, true,
+                List.of(
+                        new MessageReportRepository.Value("role", "Engineer", true),
+                        new MessageReportRepository.Value("company", "Beta", true)))));
+        assertThat(answers.valuesFor(reportId, List.of(first)).get(first))
+                .extracting(MessageReportRepository.Value::fieldKey).containsExactly("role", "company");
+
+        // the snapshot a re-extract queues is the newest first, capped at what the bulk run may take
+        assertThat(answers.selectMessageIds(reportId, 1)).containsExactly(second);
+        assertThat(answers.selectMessageIds(reportId, 10)).containsExactly(second, first);
+        assertThat(answers.selectMessageIds(-1L, 10)).isEmpty();
+
+        MessageReportRepository.Stat stat = answers.statsByReport().get(reportId);
+        assertThat(stat.total()).isEqualTo(2);
+        assertThat(stat.incomplete()).isEqualTo(1);
+        assertThat(stat.lastAt()).isNotNull();
+
+        // a template the message no longer belongs to is retired, a paused one keeps its answers
+        long paused = reports.insert(report("paused-report", false, 6, List.of(), List.of()));
+        answers.replace(new MessageReportRepository.Extraction(first, paused, 13L, true,
+                List.of(new MessageReportRepository.Value("kept", "yes", true))));
+        answers.persist(first, List.of());
+        assertThat(answers.valuesFor(paused, List.of(first))).containsKey(first);
+        assertThat(answers.valuesFor(reportId, List.of(first))).isEmpty();
+        assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(1);
+
+        // the value rows hang off the template, so deleting it takes them with it
+        reports.delete(paused);
+        assertThat(answers.valuesFor(paused, List.of(first))).isEmpty();
+        reports.delete(reportId);
+    }
+
+    @Test
     @DisplayName("message folders: idempotent assign, batch read and removal")
     void messageFolderLinks() {
         long early = folders.insert(folder("early-folder", 1));
@@ -699,5 +864,40 @@ class RepositoryRoundTripTest {
                                    boolean caseSensitive, boolean negate) {
         // ruleId and position are supplied by the statement, so these placeholders never reach a column
         return new RuleCondition(null, 0L, field, operator, value, caseSensitive, negate, 0);
+    }
+
+    /** One complete answer with both columns hitting, as the pipeline hands it to the writer. */
+    private MessageReportRepository.Extraction extraction(long messageId, long reportId, boolean complete,
+                                                          String position, String company) {
+        return new MessageReportRepository.Extraction(messageId, reportId, 10L, complete, List.of(
+                new MessageReportRepository.Value("position", position, true),
+                new MessageReportRepository.Value("company", company, true)));
+    }
+
+    /** The template the seed ships with, which is the other row the code uniqueness has to see. */
+    private long seededReportId() {
+        return reports.findByCode("linkedin-easy-apply").orElseThrow().id();
+    }
+
+    private ReportDefinition report(String code, boolean enabled, int priority, List<RuleCondition> conditions,
+                                   List<ReportField> fields) {
+        return ReportDefinition.builder()
+                .code(code)
+                .name(Character.toUpperCase(code.charAt(0)) + code.substring(1))
+                .enabled(enabled)
+                .priority(priority)
+                .matchMode(MailRule.MatchMode.ALL)
+                .linkField("apply_link")
+                .conditions(conditions)
+                .fields(fields)
+                .createdAt(base)
+                .updatedAt(base)
+                .build();
+    }
+
+    private ReportField column(String key, ReportField.Source source, String headerName, String pattern, int group,
+                              ReportField.Pick pick, boolean required) {
+        // reportId and position are supplied by the statement, so these placeholders never reach a column
+        return new ReportField(null, 0L, key, key, source, headerName, pattern, group, pick, ", ", required, 0);
     }
 }

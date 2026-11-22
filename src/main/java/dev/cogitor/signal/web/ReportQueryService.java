@@ -280,6 +280,19 @@ public class ReportQueryService {
     public record Filters(String freeText, LocalDate since, LocalDate until, boolean onlyIncomplete, String sort,
                           boolean descending) {
 
+        /**
+         * Normalises what a query string may hold: blanks become absent, and the date column - which is the
+         * order of everything that is not a column of the template - starts at the newest row. A filter form
+         * posts the current sort in hidden fields, and an untouched hidden field is an empty string.
+         */
+        public Filters {
+            freeText = blank(freeText) ? null : freeText.trim();
+            sort = blank(sort) ? null : sort.trim();
+            if (sort == null) {
+                descending = true;
+            }
+        }
+
         public Instant sinceStart() {
             return since == null ? null : since.atStartOfDay(ZoneOffset.UTC).toInstant();
         }
@@ -314,6 +327,10 @@ public class ReportQueryService {
             }
             query.append(name).append('=')
                     .append(URLEncoder.encode(String.valueOf(value), StandardCharsets.UTF_8));
+        }
+
+        private static boolean blank(String value) {
+            return value == null || value.isBlank();
         }
     }
 }

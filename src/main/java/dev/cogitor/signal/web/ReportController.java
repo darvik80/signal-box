@@ -173,8 +173,9 @@ public class ReportController {
     }
 
     /**
-     * Requeues the messages this report already holds so the batch run answers them with the saved template.
-     * Capped like every bulk action of the message browser.
+     * Requeues the messages this template can answer - its stored rows and the newest messages its conditions
+     * could still claim - so the batch run replays the saved template over them. Capped like every bulk action
+     * of the message browser.
      */
     @PostMapping("/{id}/reextract")
     public String reExtract(@PathVariable long id,

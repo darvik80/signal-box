@@ -102,12 +102,15 @@ class McpEndpointIntegrationTest {
         String readSecret = issue("mcp-read", Set.of(TokenScope.READ));
         List<String> readView = listTools(open(readSecret), readSecret);
         assertThat(readView).contains("accounts_list", "accounts_mailboxes", "folders_list", "rules_list",
-                "messages_search", "messages_body", "processors_list", "jobs_list", "status_dashboard");
-        assertThat(readView).doesNotContain("folders_create", "accounts_poll", "jobs_run_audit");
+                "messages_search", "messages_body", "processors_list", "jobs_list", "status_dashboard",
+                "reports_list", "reports_get", "reports_rows");
+        assertThat(readView).doesNotContain("folders_create", "accounts_poll", "jobs_run_audit",
+                "reports_create", "reports_toggle");
 
         String allSecret = issue("mcp-all", TokenScope.all());
         List<String> fullView = listTools(open(allSecret), allSecret);
-        assertThat(fullView).contains("folders_create", "accounts_poll", "jobs_run_audit", "messages_review");
+        assertThat(fullView).contains("folders_create", "accounts_poll", "jobs_run_audit", "messages_review",
+                "reports_create", "reports_update", "reports_delete", "reports_toggle", "reports_reextract");
         assertThat(fullView).containsAll(readView);
     }
 
