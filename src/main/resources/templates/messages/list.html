@@ -11,7 +11,16 @@
         <span class="small text-muted" th:text="${page.total} + ' message(s) match the filter'">0</span>
     </div>
 
-    <form class="card hoverable reveal mb-3" th:action="@{/messages}" method="get">
+    <!--
+      Eight fields are a desk's filter bar; on a phone they are a screen the results never reach. The panel
+      is therefore folded behind its toggle below the lg breakpoint - Bootstrap keeps it open above it, so
+      the page a desktop user knows is unchanged.
+    -->
+    <button class="btn btn-outline-secondary filter-toggle d-lg-none mb-3" type="button" data-bs-toggle="collapse"
+            data-bs-target="#message-filters" aria-controls="message-filters" aria-expanded="false">Filters</button>
+
+    <form class="card hoverable reveal mb-3 filter-panel collapse d-lg-block" id="message-filters"
+          th:action="@{/messages}" method="get">
         <div class="card-body">
             <div class="row g-3">
                 <div class="col-md-6 col-xl-3">
@@ -80,7 +89,7 @@
 
     <form th:action="@{/messages/bulk}" method="post">
         <div class="table-responsive reveal">
-            <table class="table table-hover align-middle">
+            <table class="table table-hover align-middle table-cards">
                 <thead>
                 <tr>
                     <th scope="col" style="width: 42px">
@@ -97,17 +106,17 @@
                 </thead>
                 <tbody>
                 <tr th:each="row : ${page.items}">
-                    <td>
+                    <td class="msg-pick">
                         <input class="form-check-input m-0" type="checkbox" name="ids" th:value="${row.message.id}"
                                th:aria-label="'Select message ' + ${row.message.id}">
                     </td>
-                    <td class="small text-muted text-nowrap"
+                    <td class="msg-when small text-muted text-nowrap"
                         th:text="${row.message.receivedAt}">2024-01-01T00:00:00Z</td>
-                    <td class="small">
+                    <td class="msg-who small">
                         <span th:if="${row.message.fromName}" th:text="${row.message.fromName}">Name</span>
                         <div class="mono text-muted" th:text="${row.message.fromAddr}">from@example.com</div>
                     </td>
-                    <td>
+                    <td class="msg-what">
                         <a th:href="@{/messages/{id}(id=${row.message.id})}"
                            th:text="${row.message.subject == null ? '(no subject)' : row.message.subject}">Subject</a>
                         <div class="small mt-1" th:if="${row.message.attachmentCount > 0}">
@@ -118,17 +127,17 @@
                             <span class="badge err" th:text="${row.message.error}">error</span>
                         </div>
                     </td>
-                    <td>
+                    <td class="msg-state">
                         <span class="badge"
                               th:classappend="${row.message.state.name() == 'PROCESSED'} ? 'ok' : (${row.message.state.name() == 'FAILED'} ? 'err' : 'warn')"
                               th:text="${row.message.state}">RECEIVED</span>
                     </td>
-                    <td>
+                    <td class="msg-review">
                         <span class="badge"
                               th:classappend="${row.message.reviewStatus.name() == 'NEW'} ? 'soft' : 'accent'"
                               th:text="${row.message.reviewStatus}">NEW</span>
                     </td>
-                    <td>
+                    <td class="msg-folders">
                         <span class="badge soft" th:each="link : ${row.folders}"
                               th:title="${link.source} + ': ' + ${link.reason}" th:text="${link.name}">folder</span>
                     </td>

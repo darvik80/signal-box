@@ -12,7 +12,7 @@
     </div>
 
     <div class="table-responsive reveal" th:if="${not #lists.isEmpty(accounts)}">
-        <table class="table table-hover align-middle">
+        <table class="table table-hover align-middle table-labeled">
             <thead>
             <tr>
                 <th>Name</th>
@@ -25,7 +25,7 @@
             </thead>
             <tbody>
             <tr th:each="account : ${accounts}">
-                <td>
+                <td data-label="Name">
                     <strong th:text="${account.name}">name</strong>
                     <div class="small text-muted" th:text="${account.username}">user</div>
                     <div class="small" th:if="${account.lastError}">
@@ -33,7 +33,7 @@
                         <span th:text="${account.lastError}">error text</span>
                     </div>
                 </td>
-                <td class="small">
+                <td class="small" data-label="Server">
                     <div>
                         <span class="badge accent" th:text="${account.protocol}">IMAP</span>
                         <span class="badge soft" th:text="${account.security}">SSL</span>
@@ -41,19 +41,19 @@
                     <div class="mono" th:text="${account.host} + ':' + ${account.port}">host:port</div>
                     <div class="text-muted" th:text="${account.postAction}">KEEP</div>
                 </td>
-                <td class="small">
+                <td class="small" data-label="Mailboxes">
                     <span class="badge soft" th:each="mailbox : ${account.mailboxes()}" th:text="${mailbox}">INBOX</span>
                 </td>
-                <td>
+                <td data-label="Polling">
                     <span class="badge ok" th:if="${account.enabled}">enabled</span>
                     <span class="badge warn" th:unless="${account.enabled}">disabled</span>
                     <div class="small text-muted" th:text="'every ' + ${account.pollIntervalSec} + 's'">every 300s</div>
                 </td>
-                <td class="small text-muted text-nowrap">
+                <td class="small text-muted text-nowrap" data-label="Last poll">
                     <div th:text="${account.lastPollAt != null ? account.lastPollAt : 'never'}">never</div>
                     <div th:if="${account.lastSuccessAt}" th:text="'ok ' + ${account.lastSuccessAt}">ok</div>
                 </td>
-                <td>
+                <td data-label="Actions">
                     <div class="d-flex flex-wrap gap-2">
                         <a class="btn btn-outline-secondary btn-sm"
                            th:href="@{/accounts/{id}/edit(id=${account.id})}">Edit</a>

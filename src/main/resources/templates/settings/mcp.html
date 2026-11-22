@@ -177,7 +177,7 @@
                 grant; the same wording is what the client reads over the protocol.
             </div>
             <div class="table-responsive">
-                <table class="table table-sm table-hover align-middle">
+                <table class="table table-sm table-hover align-middle table-labeled">
                     <thead>
                     <tr>
                         <th style="width: 240px">Tool</th>
@@ -187,12 +187,12 @@
                     </thead>
                     <tbody>
                     <tr th:each="tool : ${catalogue}">
-                        <td class="mono" th:text="${tool.name}">tool_name</td>
-                        <td>
+                        <td class="mono" data-label="Tool" th:text="${tool.name}">tool_name</td>
+                        <td data-label="Scope">
                             <span class="badge soft mono" th:text="${tool.scope}">READ</span>
                             <span class="badge warn" th:if="${tool.destructive}">destructive</span>
                         </td>
-                        <td class="small" th:text="${tool.description}">description</td>
+                        <td class="small" data-label="What it does" th:text="${tool.description}">description</td>
                     </tr>
                     </tbody>
                 </table>

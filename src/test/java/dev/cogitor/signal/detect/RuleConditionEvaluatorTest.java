@@ -66,6 +66,10 @@ class RuleConditionEvaluatorTest {
                 // body and flags
                 new Case(Field.BODY_TEXT, Operator.CONTAINS, "please pay", false, true),
                 new Case(Field.BODY_TEXT, Operator.REGEX, "\\d+\\s*EUR", true, true),
+                new Case(Field.BODY_HTML, Operator.CONTAINS, "invoice is attached", false, true),
+                new Case(Field.BODY_HTML, Operator.REGEX, "<p>.*attached</p>", true, true),
+                // the markup holds only what it holds: the plain part is not searched from here
+                new Case(Field.BODY_HTML, Operator.CONTAINS, "please pay", false, false),
                 new Case(Field.HAS_HTML, Operator.EQUALS, "true", true, true),
                 new Case(Field.HAS_HTML, Operator.EQUALS, "false", true, false));
     }
@@ -114,6 +118,25 @@ class RuleConditionEvaluatorTest {
         RuleCondition condition = condition(new Case(Field.BODY_TEXT, Operator.CONTAINS, "weekly digest", false, true));
 
         assertThat(evaluator.matches(condition, htmlOnly)).isTrue();
+    }
+
+    /**
+     * The reason {@code BODY_HTML} exists: a campaign mailer spells its apply button out in the markup and
+     * writes something else into the plain alternative, so the phrase is unreachable for {@code BODY_TEXT}.
+     */
+    @Test
+    void bodyHtmlFindsALabelThePlainTextDoesNotCarry() {
+        MailContext digest = new MailContext("Вакансия", "jobalerts-noreply@linkedin.com", "LinkedIn",
+                "linkedin.com", List.of("me@cogitor.dev"), List.of(), Map.of(), null, Instant.EPOCH, 100,
+                List.of(), "Подайте заявку, загрузив свое резюме",
+                "<a aria-label=\"Простая подача заявки\">apply</a>");
+
+        assertThat(evaluator.matches(
+                condition(new Case(Field.BODY_HTML, Operator.CONTAINS, "простая подача заявки", false, true)), digest))
+                .isTrue();
+        assertThat(evaluator.matches(
+                condition(new Case(Field.BODY_TEXT, Operator.CONTAINS, "простая подача заявки", false, false)), digest))
+                .isFalse();
     }
 
     @Test

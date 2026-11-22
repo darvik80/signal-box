@@ -27,7 +27,7 @@
     </div>
 
     <div class="table-responsive reveal">
-        <table class="table table-hover align-middle">
+        <table class="table table-hover align-middle table-labeled">
             <thead>
             <tr>
                 <th style="width: 160px">Job</th>
@@ -43,18 +43,18 @@
             </thead>
             <tbody>
             <tr th:each="execution : ${executions}">
-                <td class="mono small" th:text="${execution.jobName}">processMailJob</td>
-                <td class="mono" th:text="'#' + ${execution.id}">#1</td>
-                <td class="mono text-muted" th:text="'#' + ${execution.instanceId}">#1</td>
-                <td>
+                <td class="mono small" data-label="Job" th:text="${execution.jobName}">processMailJob</td>
+                <td class="mono" data-label="Execution" th:text="'#' + ${execution.id}">#1</td>
+                <td class="mono text-muted" data-label="Instance" th:text="'#' + ${execution.instanceId}">#1</td>
+                <td data-label="Status">
                     <span class="badge"
                           th:classappend="${execution.status == 'COMPLETED'} ? 'ok' : (${execution.status == 'FAILED'} ? 'err' : 'warn')"
                           th:text="${execution.status}">COMPLETED</span>
                 </td>
-                <td class="mono small" th:text="${execution.exitCode}">COMPLETED</td>
-                <td class="small text-nowrap" th:text="${execution.startedAt ?: '—'}">—</td>
-                <td class="small text-nowrap" th:text="${execution.endedAt ?: '—'}">—</td>
-                <td class="small" th:text="${execution.duration}">—</td>
+                <td class="mono small" data-label="Exit code" th:text="${execution.exitCode}">COMPLETED</td>
+                <td class="small text-nowrap" data-label="Started" th:text="${execution.startedAt ?: '—'}">—</td>
+                <td class="small text-nowrap" data-label="Finished" th:text="${execution.endedAt ?: '—'}">—</td>
+                <td class="small" data-label="Duration" th:text="${execution.duration}">—</td>
                 <td><a class="small" th:href="@{/jobs/{id}(id=${execution.id})}">details</a></td>
             </tr>
             <tr th:if="${#lists.isEmpty(executions)}">

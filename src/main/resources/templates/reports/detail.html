@@ -23,7 +23,12 @@
     </p>
 
     <!-- ------------------------------------------------------------------ filters -->
-    <form class="card hoverable reveal mb-3" method="get"
+    <!-- Folded behind its toggle below the lg breakpoint, the way the message filter is. -->
+    <button class="btn btn-outline-secondary filter-toggle d-lg-none mb-3" type="button" data-bs-toggle="collapse"
+            data-bs-target="#report-filters" aria-controls="report-filters" aria-expanded="false">Filters</button>
+
+    <form class="card hoverable reveal mb-3 filter-panel collapse d-lg-block" method="get"
+          id="report-filters"
           th:action="@{/reports/{id}(id=${table.report.id})}">
         <div class="card-body">
             <div class="row g-3">
@@ -68,7 +73,7 @@
 
     <!-- ------------------------------------------------------------------ the table -->
     <div class="table-responsive reveal">
-        <table class="table table-hover align-middle">
+        <table class="table table-hover align-middle table-labeled">
             <thead>
             <tr>
                 <th scope="col" class="sortable" style="width: 185px">
@@ -91,8 +96,9 @@
             </thead>
             <tbody>
             <tr th:each="row : ${table.items}">
-                <td class="small text-muted text-nowrap" th:text="${row.row.receivedAt}">2026-01-01T00:00:00Z</td>
-                <td>
+                <td data-label="Received" class="small text-muted text-nowrap"
+                    th:text="${row.row.receivedAt}">2026-01-01T00:00:00Z</td>
+                <td data-label="Subject">
                     <a th:href="@{/messages/{id}(id=${row.row.messageId})}"
                        th:text="${row.row.subject == null ? '(no subject)' : row.row.subject}">Subject</a>
                     <div class="small mono text-muted" th:text="${row.row.fromAddr}">from@example.com</div>
@@ -100,7 +106,7 @@
                         <span class="badge err" th:each="key : ${row.missing}" th:text="${key}">position</span>
                     </div>
                 </td>
-                <td th:each="column : ${table.columns}">
+                <td th:each="column : ${table.columns}" th:attr="data-label=${column.label}">
                     <a class="report-value d-block mono small text-truncate"
                        th:if="${column.key == table.report.linkField and row.link != null}"
                        th:href="${row.link}" target="_blank" rel="noopener noreferrer nofollow"
@@ -111,7 +117,7 @@
                     <span class="small text-muted" th:if="${row.values.get(column.key) == null}"
                           th:text="${#lists.contains(row.missing, column.key)} ? 'not extracted' : '—'">not extracted</span>
                 </td>
-                <td>
+                <td data-label="Original">
                     <div class="d-flex flex-wrap gap-2">
                         <a class="btn btn-outline-secondary btn-sm"
                            th:href="@{/messages/{id}(id=${row.row.messageId})}" title="Open the message">card</a>
@@ -195,7 +201,7 @@
                      th:text="${testResult.summary}">summary</div>
                 <p class="small mono text-muted" th:text="${testResult.definition}">FROM_DOMAIN IN_LIST …</p>
                 <div class="table-responsive" th:if="${not #lists.isEmpty(testResult.columns)}">
-                    <table class="table table-sm align-middle">
+                    <table class="table table-sm align-middle table-labeled">
                         <thead>
                         <tr>
                             <th>Column</th>
@@ -207,14 +213,14 @@
                         </thead>
                         <tbody>
                         <tr th:each="answer : ${testResult.columns}">
-                            <td>
+                            <td data-label="Column">
                                 <span th:text="${answer.label}">Position</span>
                                 <span class="badge warn" th:if="${answer.required}">req</span>
                             </td>
-                            <td class="mono small" th:text="${answer.fieldKey}">position</td>
-                            <td class="mono small" th:text="${answer.source}">SUBJECT</td>
-                            <td class="mono small" th:text="${answer.value} ?: '—'">Engineer</td>
-                            <td>
+                            <td class="mono small" data-label="Key" th:text="${answer.fieldKey}">position</td>
+                            <td class="mono small" data-label="Source" th:text="${answer.source}">SUBJECT</td>
+                            <td class="mono small" data-label="Extracted" th:text="${answer.value} ?: '—'">Engineer</td>
+                            <td data-label="Result">
                                 <span class="badge ok" th:if="${answer.matched}">extracted</span>
                                 <span class="badge err" th:unless="${answer.matched}">not extracted</span>
                             </td>

@@ -1011,6 +1011,361 @@ hr {
     box-shadow: 0 0 18px -4px var(--neon-cyan);
 }
 
+/* ---------- phones and tablets ---------- */
+
+/*
+  Everything above is measured for a desk: two columns of filters, a table with a 260px sender column and a
+  body preview the reader scrolls with a wheel. On a phone the same numbers leave three readable columns and
+  push the rest off-screen, so the scale changes here and nothing else does. The breakpoints are Bootstrap's
+  own, so the grid, the collapsed navigation and this layer agree on where a screen ends.
+*/
+@media (max-width: 1199.98px) {
+    :root,
+    :root[data-bs-theme="dark"] {
+        --shell-pad: 1.35rem;
+    }
+}
+
+@media (max-width: 991.98px) {
+    /*
+      A declared width is worth keeping on a desk, where it stops a column from collapsing when the subject
+      is long. Here it is only how far the table has to scroll, so the cells are allowed to decide.
+    */
+    .table > thead th[style] {
+        width: auto !important;
+    }
+
+    /* The same reasoning for the timestamps: nowrap is what made the row a metre wide. */
+    .table .text-nowrap {
+        white-space: normal !important;
+    }
+
+    /*
+      A message list below this width is a list, not a matrix: seven columns would give the subject of each mail
+      twelve characters and hide the rest behind a horizontal scroll nobody expects to be there. The cells are
+      therefore given a vertical order - subject first, then who and when, then the badges that say what the
+      box did with it. The header goes because every row now reads on its own.
+    */
+    .table-cards > thead {
+        display: none;
+    }
+
+    .table-cards > tbody > tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: .1rem .6rem;
+        padding: .6rem .2rem;
+        border-bottom: 1px solid var(--panel-line);
+    }
+
+    .table-cards > tbody > tr > td {
+        display: block;
+        border: 0;
+        padding: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .table-cards .msg-what {
+        order: 1;
+        flex: 1 1 100%;
+        font-size: 1.02rem;
+    }
+
+    .table-cards .msg-pick {
+        order: 2;
+    }
+
+    .table-cards .msg-when {
+        order: 3;
+    }
+
+    .table-cards .msg-who {
+        order: 4;
+        flex: 1 1 auto;
+    }
+
+    .table-cards .msg-state {
+        order: 5;
+    }
+
+    .table-cards .msg-review {
+        order: 6;
+    }
+
+    .table-cards .msg-folders {
+        order: 7;
+        flex: 1 1 100%;
+    }
+
+    .table-cards td.empty-state {
+        flex: 1 1 100%;
+    }
+
+    /*
+      The columns of a report are named by its template rather than by the page, so no order can be written
+      for them here: each cell carries its own caption and the row becomes one line per column.
+    */
+    .table-labeled > tbody > tr,
+    .table-labeled > tbody > tr > td {
+        display: block;
+    }
+
+    .table-labeled > thead {
+        display: none;
+    }
+
+    .table-labeled > tbody > tr {
+        padding: .7rem .2rem;
+        border-bottom: 1px solid var(--panel-line);
+    }
+
+    .table-labeled > tbody > tr > td {
+        border: 0;
+        padding: 0 0 0 7rem;
+        text-indent: -7rem;
+        /* a stacked cell has the whole row to itself, so a regex or a mail address may fold mid-token
+           instead of holding the table open by its longest word */
+        overflow-wrap: anywhere;
+    }
+
+    .table-labeled > tbody > tr > td[data-label]::before {
+        content: attr(data-label);
+        display: inline-block;
+        width: 7rem;
+        /* the hanging indent of the cell is inherited here too, and would slide the caption out of the box */
+        text-indent: 0;
+        /* a right-aligned column, such as a count, would otherwise pull the caption against its value */
+        text-align: left;
+        font-size: .68rem;
+        letter-spacing: .05em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+    }
+
+    /* text-indent inherits: a cell of stacked divs would otherwise pull each of them back under its caption */
+    .table-labeled > tbody > tr > td > * {
+        text-indent: 0;
+    }
+
+    /* the value has to stay on the line of its caption, which the .d-block the link cell uses would break */
+    .table-labeled .report-value {
+        display: inline-block !important;
+        max-width: 55vw;
+        vertical-align: top;
+    }
+
+    /*
+      An editor row is read differently: its cell holds a control that needs the whole line to be usable by a
+      finger, so the caption stands above the field instead of taking a column from it.
+    */
+    .table-labeled.table-stacked > tbody > tr > td {
+        padding-left: 0;
+        text-indent: 0;
+    }
+
+    .table-labeled.table-stacked > tbody > tr > td[data-label]::before {
+        display: block;
+        width: auto;
+        margin-bottom: .2rem;
+    }
+}
+
+@media (max-width: 767.98px) {
+    :root,
+    :root[data-bs-theme="dark"] {
+        --shell-pad: 1rem;
+    }
+
+    html {
+        font-size: 100%;
+    }
+
+    main {
+        padding-top: 1.15rem;
+        padding-bottom: 2rem;
+    }
+
+    .page-head {
+        gap: .6rem;
+        margin-bottom: 1rem;
+    }
+
+    h1 {
+        font-size: 1.5rem;
+    }
+
+    h1::after {
+        width: 44px;
+    }
+
+    h2 {
+        font-size: 1.02rem;
+        margin: 1.4rem 0 .7rem;
+    }
+
+    .card-header,
+    .card-body {
+        padding: .8rem .85rem;
+    }
+
+    .stat-card {
+        padding: .8rem .85rem;
+    }
+
+    .stat-card .stat-value {
+        font-size: 1.7rem;
+    }
+
+    .stat-card .stat-label {
+        font-size: .72rem;
+        letter-spacing: .06em;
+    }
+
+    .table {
+        --bs-table-cell-padding-x: .5rem;
+        --bs-table-cell-padding-y: .55rem;
+        font-size: .95rem;
+    }
+
+    .table .small,
+    .table small {
+        font-size: .86rem;
+    }
+
+    /*
+      A timestamp or a stack of nested exception names is a single unbreakable token that no line will fit.
+      break-word lets it fold instead of running over the edge, and, unlike anywhere, keeps the minimum width a
+      column may be squeezed to - without that floor an auto table collapses its cells into narrow ribbons.
+    */
+    .table th,
+    .table td {
+        overflow-wrap: break-word;
+    }
+
+    /*
+      Fingers, not cursors: 44px is the target size both Apple and Google document as the smallest usable
+      one, and .btn-sm is well below it. Height only - the label and the horizontal padding keep their size.
+    */
+    .btn,
+    .page-link,
+    .form-control,
+    .form-select,
+    .app-bar .nav-link {
+        min-height: 2.75rem;
+    }
+
+    .btn-sm,
+    .pagination-sm .page-link {
+        min-height: 2.5rem;
+    }
+
+    .form-check-input {
+        min-width: 1.6rem;
+        min-height: 1.6rem;
+    }
+
+    /*
+      Two scroll areas nested in each other are unusable on touch: the inner one swallows the gesture that
+      would scroll the page. A mail therefore grows the page instead of carrying its own scrollbar.
+    */
+    .mail-body {
+        max-height: none;
+        padding: .85rem;
+    }
+
+    /* The source listing keeps its cap: it is read in chunks, and its lines are already cut by width. */
+    pre.preview {
+        max-height: 20rem;
+    }
+
+    /* A 150px caption column is half the screen here, so the caption goes above its value. */
+    dl.meta {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+
+    dl.meta dt {
+        margin-top: .75rem;
+    }
+
+    dl.meta dt:first-child {
+        margin-top: 0;
+    }
+
+    dl.meta dd {
+        margin-bottom: .15rem;
+    }
+
+    .report-value {
+        max-width: 58vw;
+    }
+
+    .empty-state {
+        padding: 1.6rem .75rem;
+    }
+
+    /*
+      The viewport a mobile browser reports includes the strip it draws over the page, so 100vh pushes the
+      sign-in card out of the visible area. The unit is a late addition: the line above keeps the card
+      centered on a browser that does not know it yet.
+    */
+    .signin-shell {
+        min-height: 100vh;
+        min-height: 100svh;
+        padding: 1.5rem 1rem;
+    }
+
+    /*
+      A blurred backdrop is composited per element on every frame, and a page of cards is exactly where a
+      phone pays for it. The topbar keeps the glass - one strip is cheap and it is the one that overlaps
+      content as it scrolls.
+    */
+    .card {
+        backdrop-filter: none;
+    }
+
+    /* The tabs of a card header are pushed to the right edge on a desk; here they belong under the title. */
+    .card-header .nav-pills {
+        margin-left: 0 !important;
+    }
+
+    /* A filter panel that only a script can open is no panel at all when there is no script. */
+    html:not(.js-reveal) .filter-panel {
+        display: block !important;
+    }
+
+    html:not(.js-reveal) .filter-toggle {
+        display: none !important;
+    }
+}
+
+/*
+  Touch screens keep the hover state of whatever was last tapped, so a card that lifted for a finger stays
+  lifted until another one is touched. The effects belong to a pointer that leaves, so they are switched off
+  where no pointer leaves.
+*/
+@media (hover: none) {
+    .btn:hover {
+        transform: none;
+    }
+
+    .card.hoverable:hover {
+        border-color: var(--panel-line);
+        box-shadow: 0 24px 60px -42px rgba(0, 0, 0, .9);
+        transform: none;
+    }
+
+    .app-bar .nav-link:hover {
+        color: var(--ink-soft);
+        background-color: transparent;
+    }
+
+    .table > tbody > tr:hover > td {
+        box-shadow: none;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .power-on,
     .js-reveal .reveal.shown {

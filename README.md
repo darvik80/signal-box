@@ -175,11 +175,13 @@ folder, `stop_on_match`, and any number of conditions.
 
 | Condition field | Operators |
 |---|---|
-| `FROM`, `FROM_DOMAIN`, `TO`, `CC`, `SUBJECT`, `LIST_ID`, `BODY_TEXT`, `ATTACHMENT_NAME`, `ATTACHMENT_TYPE`, `ANY_HEADER` | `EQUALS`, `CONTAINS`, `STARTS_WITH`, `ENDS_WITH`, `REGEX`, `IN_LIST` |
+| `FROM`, `FROM_DOMAIN`, `TO`, `CC`, `SUBJECT`, `LIST_ID`, `BODY_TEXT`, `BODY_HTML`, `ATTACHMENT_NAME`, `ATTACHMENT_TYPE`, `ANY_HEADER` | `EQUALS`, `CONTAINS`, `STARTS_WITH`, `ENDS_WITH`, `REGEX`, `IN_LIST` |
 | `SIZE`, `ATTACHMENT_COUNT` | `GT`, `LT` (plus the text operators) |
 | `HAS_HTML` | `EQUALS` (`true`/`false`) |
 
-`ANY_HEADER` takes `Header-Name: pattern` as its value. Regexes are compiled once and cached; an
+`ANY_HEADER` takes `Header-Name: pattern` as its value. `BODY_TEXT` reads the plain part, falling back to
+markup with its tags stripped; `BODY_HTML` reads the HTML part exactly as it is sent, so a phrase a mailer
+only ever writes into the markup is still found. Regexes are compiled once and cached; an
 invalid pattern is rejected when the rule is saved.
 
 ## Reports

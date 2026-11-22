@@ -95,7 +95,7 @@
                     <h2 class="h6 text-uppercase small">Folders</h2>
                     <p class="small text-muted mb-3" th:if="${#lists.isEmpty(detail.folders)}">Not classified yet.</p>
                     <div class="table-responsive mb-3" th:unless="${#lists.isEmpty(detail.folders)}">
-                        <table class="table table-sm align-middle">
+                        <table class="table table-sm align-middle table-labeled">
                             <thead>
                             <tr>
                                 <th>Folder</th>
@@ -106,12 +106,12 @@
                             </thead>
                             <tbody>
                             <tr th:each="link : ${detail.folders}">
-                                <td>
+                                <td data-label="Folder">
                                     <a th:href="@{/messages(folderId=${link.folderId})}" th:text="${link.name}">folder</a>
                                     <span class="mono text-muted small" th:text="${link.code}">code</span>
                                 </td>
-                                <td class="mono small" th:text="${link.source}">DETECTOR</td>
-                                <td class="small" th:text="${link.reason}">reason</td>
+                                <td class="mono small" data-label="Source" th:text="${link.source}">DETECTOR</td>
+                                <td class="small" data-label="Reason" th:text="${link.reason}">reason</td>
                                 <td>
                                     <form th:action="@{/messages/{id}/folders/{folderId}/delete(id=${detail.message.id},folderId=${link.folderId})}"
                                           method="post">
@@ -195,7 +195,7 @@
         <div class="card-header">Processing history</div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table table-hover align-middle">
+                <table class="table table-hover align-middle table-labeled">
                     <thead>
                     <tr>
                         <th style="width: 120px">Stage</th>
@@ -208,15 +208,15 @@
                     </thead>
                     <tbody>
                     <tr th:each="event : ${detail.events}">
-                        <td class="mono" th:text="${event.stage}">DETECTOR</td>
-                        <td class="mono" th:text="${event.refKey}">key</td>
-                        <td>
+                        <td class="mono" data-label="Stage" th:text="${event.stage}">DETECTOR</td>
+                        <td class="mono" data-label="Reference" th:text="${event.refKey}">key</td>
+                        <td data-label="Matched">
                             <span class="badge ok" th:if="${event.matched}">yes</span>
                             <span class="badge soft" th:unless="${event.matched}">no</span>
                         </td>
-                        <td class="small" th:text="${event.reason}">reason</td>
-                        <td class="small" th:text="${event.folderName ?: '—'}">—</td>
-                        <td class="small text-muted" th:text="${event.createdAt}">—</td>
+                        <td class="small" data-label="Reason" th:text="${event.reason}">reason</td>
+                        <td class="small" data-label="Folder" th:text="${event.folderName ?: '—'}">—</td>
+                        <td class="small text-muted" data-label="When" th:text="${event.createdAt}">—</td>
                     </tr>
                     <tr th:if="${#lists.isEmpty(detail.events)}">
                         <td colspan="6" class="empty-state">This message has not been through the pipeline yet.</td>

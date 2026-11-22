@@ -12,7 +12,7 @@
     </div>
 
     <div class="table-responsive reveal" th:if="${not #lists.isEmpty(folders)}">
-        <table class="table table-hover align-middle">
+        <table class="table table-hover align-middle table-labeled">
             <thead>
             <tr>
                 <th>Name</th>
@@ -24,18 +24,18 @@
             </thead>
             <tbody>
             <tr th:each="folder : ${folders}">
-                <td>
+                <td data-label="Name">
                     <a th:href="@{/messages(folderId=${folder.id})}" th:text="${folder.name}">Name</a>
                     <span class="badge soft" th:if="${folder.system}">system</span>
                     <div class="small text-muted" th:if="${folder.description}" th:text="${folder.description}">description</div>
                 </td>
-                <td class="mono text-muted" th:text="${folder.code}">code</td>
-                <td class="num mono" th:text="${folder.sortOrder}">100</td>
-                <td class="num">
+                <td class="mono text-muted" data-label="Code" th:text="${folder.code}">code</td>
+                <td class="num mono" data-label="Order" th:text="${folder.sortOrder}">100</td>
+                <td class="num" data-label="Messages">
                     <a class="mono glow-text" th:href="@{/messages(folderId=${folder.id})}"
                        th:text="${folder.messageCount}">0</a>
                 </td>
-                <td>
+                <td data-label="Actions">
                     <div class="d-flex flex-wrap gap-2">
                         <a class="btn btn-outline-secondary btn-sm" th:href="@{/folders/{id}/edit(id=${folder.id})}">Edit</a>
                         <form th:action="@{/folders/{id}/delete(id=${folder.id})}" method="post"

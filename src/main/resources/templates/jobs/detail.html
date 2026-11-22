@@ -54,7 +54,7 @@
                 <div class="card-header">Parameters and failures</div>
                 <div class="card-body">
                     <div class="table-responsive" th:unless="${#lists.isEmpty(detail.parameters)}">
-                        <table class="table table-sm align-middle">
+                        <table class="table table-sm align-middle table-labeled">
                             <thead>
                             <tr>
                                 <th>Name</th>
@@ -64,9 +64,9 @@
                             </thead>
                             <tbody>
                             <tr th:each="parameter : ${detail.parameters}">
-                                <td class="mono" th:text="${parameter.name}">name</td>
-                                <td class="mono" th:text="${parameter.value}">value</td>
-                                <td>
+                                <td class="mono" data-label="Name" th:text="${parameter.name}">name</td>
+                                <td class="mono" data-label="Value" th:text="${parameter.value}">value</td>
+                                <td data-label="Identifying">
                                     <span class="badge ok" th:if="${parameter.identifying}">yes</span>
                                     <span class="badge soft" th:unless="${parameter.identifying}">no</span>
                                 </td>
@@ -88,7 +88,7 @@
 
     <h2 class="reveal mt-4">Steps</h2>
     <div class="table-responsive reveal">
-        <table class="table table-hover align-middle">
+        <table class="table table-hover align-middle table-labeled">
             <thead>
             <tr>
                 <th>Step</th>
@@ -104,27 +104,27 @@
             </thead>
             <tbody>
             <tr th:each="step : ${detail.steps}">
-                <td>
+                <td data-label="Step">
                     <div th:text="${step.name}">step</div>
                     <div class="mono small text-muted" th:if="${step.exitDescription}"
                          th:text="${step.exitDescription}">exit</div>
                 </td>
-                <td>
+                <td data-label="Status">
                     <span class="badge"
                           th:classappend="${step.status == 'COMPLETED'} ? 'ok' : (${step.status == 'FAILED'} ? 'err' : 'warn')"
                           th:text="${step.status}">COMPLETED</span>
                 </td>
-                <td class="num mono" th:text="${step.readCount}">0</td>
-                <td class="num mono" th:text="${step.writeCount}">0</td>
-                <td class="num mono" th:text="${step.commitCount}">0</td>
-                <td class="num mono" th:text="${step.rollbackCount}">0</td>
-                <td class="num">
+                <td class="num mono" data-label="Read" th:text="${step.readCount}">0</td>
+                <td class="num mono" data-label="Write" th:text="${step.writeCount}">0</td>
+                <td class="num mono" data-label="Commits" th:text="${step.commitCount}">0</td>
+                <td class="num mono" data-label="Rollbacks" th:text="${step.rollbackCount}">0</td>
+                <td class="num" data-label="Skips">
                     <span class="mono" th:text="${step.skipCount}">0</span>
                     <span class="small text-muted" th:if="${step.skipCount > 0}"
                           th:text="'(' + ${step.readSkips} + '/' + ${step.processSkips} + '/' + ${step.writeSkips} + ')'">(r/p/w)</span>
                 </td>
-                <td class="small text-nowrap" th:text="${step.startedAt ?: '—'}">—</td>
-                <td class="small text-nowrap" th:text="${step.endedAt ?: '—'}">—</td>
+                <td class="small text-nowrap" data-label="Started" th:text="${step.startedAt ?: '—'}">—</td>
+                <td class="small text-nowrap" data-label="Finished" th:text="${step.endedAt ?: '—'}">—</td>
             </tr>
             <tr th:if="${#lists.isEmpty(detail.steps)}">
                 <td colspan="9" class="empty-state">No step executions were recorded for this run.</td>

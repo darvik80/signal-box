@@ -21,7 +21,7 @@ public record RuleCondition(
     public enum Field {
         FROM, FROM_DOMAIN, TO, CC, SUBJECT, ANY_HEADER, LIST_ID,
         SIZE, ATTACHMENT_COUNT, ATTACHMENT_NAME, ATTACHMENT_TYPE,
-        BODY_TEXT, HAS_HTML
+        BODY_TEXT, BODY_HTML, HAS_HTML
     }
 
     public enum Operator {

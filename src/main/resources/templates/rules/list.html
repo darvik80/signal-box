@@ -17,7 +17,7 @@
     </p>
 
     <div class="table-responsive reveal" th:if="${not #lists.isEmpty(rules)}">
-        <table class="table table-hover align-middle">
+        <table class="table table-hover align-middle table-labeled">
             <thead>
             <tr>
                 <th>Rule</th>
@@ -30,15 +30,15 @@
             </thead>
             <tbody>
             <tr th:each="rule : ${rules}">
-                <td>
+                <td data-label="Rule">
                     <strong th:text="${rule.name}">name</strong>
                     <span class="badge ok" th:if="${rule.enabled}">enabled</span>
                     <span class="badge warn" th:unless="${rule.enabled}">disabled</span>
                     <span class="badge accent" th:if="${rule.stopOnMatch}">stop on match</span>
                 </td>
-                <td class="num mono" th:text="${rule.priority}">100</td>
-                <td class="small" th:text="${rule.matchMode}">ALL</td>
-                <td class="small">
+                <td class="num mono" data-label="Priority" th:text="${rule.priority}">100</td>
+                <td class="small" data-label="Match" th:text="${rule.matchMode}">ALL</td>
+                <td class="small" data-label="Conditions">
                     <div th:each="condition : ${rule.conditions}" class="mono">
                         <span class="badge warn" th:if="${condition.negate}" title="Inverted predicate">NOT</span>
                         <span th:text="${condition.field}">SUBJECT</span>
@@ -46,8 +46,8 @@
                         <span th:text="${condition.value}">value</span>
                     </div>
                 </td>
-                <td class="small" th:text="${folderNames.get(rule.targetFolderId)}">folder</td>
-                <td>
+                <td class="small" data-label="Target folder" th:text="${folderNames.get(rule.targetFolderId)}">folder</td>
+                <td data-label="Actions">
                     <div class="d-flex flex-wrap gap-2">
                         <a class="btn btn-outline-secondary btn-sm" th:href="@{/rules/{id}/edit(id=${rule.id})}">Edit</a>
                         <form th:action="@{/rules/{id}/toggle(id=${rule.id})}" method="post">

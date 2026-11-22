@@ -75,7 +75,7 @@
                  th:errors="*{conditions}"></div>
 
             <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0">
+                <table class="table table-sm align-middle mb-0 table-labeled table-stacked">
                     <thead>
                     <tr>
                         <th style="width: 190px">Field</th>
@@ -88,32 +88,32 @@
                     </thead>
                     <tbody data-condition-rows>
                     <tr th:each="row, stat : *{conditions}">
-                        <td>
+                        <td data-label="Field">
                             <select class="form-select form-select-sm"
                                     th:field="*{conditions[__${stat.index}__].field}">
                                 <option th:each="field : ${conditionFields}" th:value="${field}"
                                         th:text="${field}">SUBJECT</option>
                             </select>
                         </td>
-                        <td>
+                        <td data-label="Operator">
                             <select class="form-select form-select-sm"
                                     th:field="*{conditions[__${stat.index}__].operator}">
                                 <option th:each="operator : ${operators}" th:value="${operator}"
                                         th:text="${operator}">CONTAINS</option>
                             </select>
                         </td>
-                        <td>
+                        <td data-label="Value">
                             <input class="form-control form-control-sm" type="text"
                                    th:field="*{conditions[__${stat.index}__].value}">
                         </td>
-                        <td>
+                        <td data-label="Not">
                             <div class="form-check m-0">
                                 <input class="form-check-input mt-0" type="checkbox"
                                        th:field="*{conditions[__${stat.index}__].negate}"
                                        aria-label="Invert condition">
                             </div>
                         </td>
-                        <td>
+                        <td data-label="Case">
                             <div class="form-check m-0">
                                 <input class="form-check-input mt-0" type="checkbox"
                                        th:field="*{conditions[__${stat.index}__].caseSensitive}">
@@ -137,7 +137,7 @@
             <div class="alert alert-danger py-2" th:if="${#fields.hasErrors('fields')}" th:errors="*{fields}"></div>
 
             <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0">
+                <table class="table table-sm align-middle mb-0 table-labeled table-stacked">
                     <thead>
                     <tr>
                         <th style="width: 130px">Label</th>
@@ -154,44 +154,44 @@
                     </thead>
                     <tbody data-column-rows>
                     <tr th:each="row, stat : *{fields}">
-                        <td>
+                        <td data-label="Label">
                             <input class="form-control form-control-sm" type="text" aria-label="Column label"
                                    th:field="*{fields[__${stat.index}__].label}" placeholder="Position">
                         </td>
-                        <td>
+                        <td data-label="Key">
                             <input class="form-control form-control-sm mono" type="text" aria-label="Column key"
                                    th:field="*{fields[__${stat.index}__].fieldKey}" placeholder="position">
                         </td>
-                        <td>
+                        <td data-label="Source">
                             <select class="form-select form-select-sm" aria-label="Source"
                                     th:field="*{fields[__${stat.index}__].source}">
                                 <option th:each="source : ${sources}" th:value="${source}"
                                         th:text="${sourceLabels.get(source.name())}">SUBJECT</option>
                             </select>
                         </td>
-                        <td>
+                        <td data-label="Header">
                             <input class="form-control form-control-sm mono" type="text" aria-label="Header name"
                                    th:field="*{fields[__${stat.index}__].headerName}" placeholder="List-Id">
                         </td>
-                        <td>
+                        <td data-label="Pattern">
                             <input class="form-control form-control-sm mono" type="text" aria-label="Regular expression"
                                    th:field="*{fields[__${stat.index}__].pattern}" placeholder="New vacancy: (.+) in">
                         </td>
-                        <td>
+                        <td data-label="Group">
                             <input class="form-control form-control-sm" type="number" min="0" aria-label="Capture group"
                                    th:field="*{fields[__${stat.index}__].groupNo}">
                         </td>
-                        <td>
+                        <td data-label="Pick">
                             <select class="form-select form-select-sm" aria-label="Which hit to keep"
                                     th:field="*{fields[__${stat.index}__].pick}">
                                 <option th:each="pick : ${picks}" th:value="${pick}" th:text="${pick}">FIRST</option>
                             </select>
                         </td>
-                        <td>
+                        <td data-label="Joined by">
                             <input class="form-control form-control-sm" type="text" aria-label="Separator"
                                    th:field="*{fields[__${stat.index}__].separator}">
                         </td>
-                        <td>
+                        <td data-label="Required">
                             <div class="form-check m-0">
                                 <input class="form-check-input mt-0" type="checkbox"
                                        th:field="*{fields[__${stat.index}__].required}"
@@ -225,27 +225,27 @@
 
     <template id="condition-row-template">
         <tr>
-            <td>
+            <td data-label="Field">
                 <select class="form-select form-select-sm" name="conditions[__INDEX__].field">
                     <option th:each="field : ${conditionFields}" th:value="${field}" th:text="${field}">SUBJECT</option>
                 </select>
             </td>
-            <td>
+            <td data-label="Operator">
                 <select class="form-select form-select-sm" name="conditions[__INDEX__].operator">
                     <option th:each="operator : ${operators}" th:value="${operator}"
                             th:text="${operator}">CONTAINS</option>
                 </select>
             </td>
-            <td>
+            <td data-label="Value">
                 <input class="form-control form-control-sm" type="text" name="conditions[__INDEX__].value">
             </td>
-            <td>
+            <td data-label="Not">
                 <div class="form-check m-0">
                     <input class="form-check-input mt-0" type="checkbox" name="conditions[__INDEX__].negate"
                            aria-label="Invert condition">
                 </div>
             </td>
-            <td>
+            <td data-label="Case">
                 <div class="form-check m-0">
                     <input class="form-check-input mt-0" type="checkbox" name="conditions[__INDEX__].caseSensitive">
                 </div>
@@ -258,43 +258,43 @@
 
     <template id="column-row-template">
         <tr>
-            <td>
+            <td data-label="Label">
                 <input class="form-control form-control-sm" type="text" name="fields[__INDEX__].label"
                        aria-label="Column label">
             </td>
-            <td>
+            <td data-label="Key">
                 <input class="form-control form-control-sm mono" type="text" name="fields[__INDEX__].fieldKey"
                        aria-label="Column key">
             </td>
-            <td>
+            <td data-label="Source">
                 <select class="form-select form-select-sm" name="fields[__INDEX__].source" aria-label="Source">
                     <option th:each="source : ${sources}" th:value="${source}"
                             th:text="${sourceLabels.get(source.name())}">SUBJECT</option>
                 </select>
             </td>
-            <td>
+            <td data-label="Header">
                 <input class="form-control form-control-sm mono" type="text" name="fields[__INDEX__].headerName"
                        aria-label="Header name">
             </td>
-            <td>
+            <td data-label="Pattern">
                 <input class="form-control form-control-sm mono" type="text" name="fields[__INDEX__].pattern"
                        aria-label="Regular expression">
             </td>
-            <td>
+            <td data-label="Group">
                 <input class="form-control form-control-sm" type="number" min="0" value="1"
                        name="fields[__INDEX__].groupNo" aria-label="Capture group">
             </td>
-            <td>
+            <td data-label="Pick">
                 <select class="form-select form-select-sm" name="fields[__INDEX__].pick"
                         aria-label="Which hit to keep">
                     <option th:each="pick : ${picks}" th:value="${pick}" th:text="${pick}">FIRST</option>
                 </select>
             </td>
-            <td>
+            <td data-label="Joined by">
                 <input class="form-control form-control-sm" type="text" name="fields[__INDEX__].separator"
                        value=", " aria-label="Separator">
             </td>
-            <td>
+            <td data-label="Required">
                 <div class="form-check m-0">
                     <input class="form-check-input mt-0" type="checkbox" name="fields[__INDEX__].required"
                            aria-label="Required column">

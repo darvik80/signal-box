@@ -74,7 +74,7 @@
                  th:errors="*{conditions}"></div>
 
             <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0">
+                <table class="table table-sm align-middle mb-0 table-labeled table-stacked">
                     <thead>
                     <tr>
                         <th style="width: 190px">Field</th>
@@ -87,31 +87,31 @@
                     </thead>
                     <tbody data-condition-rows>
                     <tr th:each="row, stat : *{conditions}">
-                        <td>
+                        <td data-label="Field">
                             <select class="form-select form-select-sm"
                                     th:field="*{conditions[__${stat.index}__].field}">
                                 <option th:each="field : ${fields}" th:value="${field}" th:text="${field}">SUBJECT</option>
                             </select>
                         </td>
-                        <td>
+                        <td data-label="Operator">
                             <select class="form-select form-select-sm"
                                     th:field="*{conditions[__${stat.index}__].operator}">
                                 <option th:each="operator : ${operators}" th:value="${operator}"
                                         th:text="${operator}">CONTAINS</option>
                             </select>
                         </td>
-                        <td>
+                        <td data-label="Value">
                             <input class="form-control form-control-sm" type="text"
                                    th:field="*{conditions[__${stat.index}__].value}">
                         </td>
-                        <td>
+                        <td data-label="Not">
                             <div class="form-check m-0">
                                 <input class="form-check-input mt-0" type="checkbox"
                                        th:field="*{conditions[__${stat.index}__].negate}"
                                        aria-label="Invert condition">
                             </div>
                         </td>
-                        <td>
+                        <td data-label="Case">
                             <div class="form-check m-0">
                                 <input class="form-check-input mt-0" type="checkbox"
                                        th:field="*{conditions[__${stat.index}__].caseSensitive}">
@@ -136,6 +136,7 @@
             <div class="form-text">
                 ANY_HEADER expects <span class="mono">Header-Name: value</span>. SIZE is in bytes, ATTACHMENT_COUNT is a
                 number, HAS_HTML takes <span class="mono">true</span> or <span class="mono">false</span>.
+                BODY_TEXT reads the text part of the message, BODY_HTML the markup as it was sent.
                 <span class="mono">Not</span> inverts one condition, so <span class="mono">FROM_DOMAIN</span> +
                 <span class="mono">NOT</span> + <span class="mono">CONTAINS newsletters.</span> excludes them; an
                 inverted condition on a missing field matches.
@@ -157,7 +158,7 @@
                 <div class="alert" th:classappend="${testResult.matched} ? 'alert-success' : 'alert-danger'"
                      th:text="${testResult.summary}">summary</div>
                 <div class="table-responsive" th:if="${not #lists.isEmpty(testResult.conditions)}">
-                    <table class="table table-sm align-middle">
+                    <table class="table table-sm align-middle table-labeled">
                         <thead>
                         <tr>
                             <th>Field</th>
@@ -169,11 +170,11 @@
                         </thead>
                         <tbody>
                         <tr th:each="condition : ${testResult.conditions}">
-                            <td class="mono" th:text="${condition.field}">SUBJECT</td>
-                            <td class="mono" th:text="${condition.operator}">CONTAINS</td>
-                            <td class="mono" th:text="${condition.value}">value</td>
-                            <td class="mono" th:text="${condition.negate} ? 'NOT' : '-'">-</td>
-                            <td>
+                            <td class="mono" data-label="Field" th:text="${condition.field}">SUBJECT</td>
+                            <td class="mono" data-label="Operator" th:text="${condition.operator}">CONTAINS</td>
+                            <td class="mono" data-label="Value" th:text="${condition.value}">value</td>
+                            <td class="mono" data-label="Inverted" th:text="${condition.negate} ? 'NOT' : '-'">-</td>
+                            <td data-label="Result">
                                 <span class="badge ok" th:if="${condition.matched}">match</span>
                                 <span class="badge soft" th:unless="${condition.matched}">no match</span>
                             </td>
@@ -193,7 +194,7 @@
                 still be explained. The definition is stored as text and is never rewritten by a later edit.
             </p>
             <div class="table-responsive" th:if="${not #lists.isEmpty(revisions)}">
-                <table class="table table-sm align-middle">
+                <table class="table table-sm align-middle table-labeled">
                     <thead>
                     <tr>
                         <th style="width: 190px">When</th>
@@ -206,16 +207,16 @@
                     </thead>
                     <tbody>
                     <tr th:each="revision : ${revisions}">
-                        <td class="small text-muted text-nowrap"
+                        <td class="small text-muted text-nowrap" data-label="When"
                             th:text="${revision.createdAt}">2026-01-01T00:00:00Z</td>
-                        <td><span class="badge soft" th:text="${revision.action}">UPDATED</span></td>
-                        <td class="mono small">
+                        <td data-label="Action"><span class="badge soft" th:text="${revision.action}">UPDATED</span></td>
+                        <td class="mono small" data-label="Definition">
                             <span th:text="${revision.matchMode}">ALL</span>
                             <span th:text="${revision.definition}">SUBJECT CONTAINS invoice</span>
                         </td>
-                        <td class="small" th:text="${folderNames.get(revision.targetFolderId)} ?: '—'">Folder</td>
-                        <td class="small" th:text="${revision.stopOnMatch} ? 'yes' : 'no'">no</td>
-                        <td>
+                        <td class="small" data-label="Folder" th:text="${folderNames.get(revision.targetFolderId)} ?: '—'">Folder</td>
+                        <td class="small" data-label="Stop" th:text="${revision.stopOnMatch} ? 'yes' : 'no'">no</td>
+                        <td data-label="State">
                             <span class="badge ok" th:if="${revision.enabled}">on</span>
                             <span class="badge soft" th:unless="${revision.enabled}">off</span>
                         </td>
@@ -231,27 +232,27 @@
 
     <template id="condition-row-template">
         <tr>
-            <td>
+            <td data-label="Field">
                 <select class="form-select form-select-sm" name="conditions[__INDEX__].field">
                     <option th:each="field : ${fields}" th:value="${field}" th:text="${field}">SUBJECT</option>
                 </select>
             </td>
-            <td>
+            <td data-label="Operator">
                 <select class="form-select form-select-sm" name="conditions[__INDEX__].operator">
                     <option th:each="operator : ${operators}" th:value="${operator}"
                             th:text="${operator}">CONTAINS</option>
                 </select>
             </td>
-            <td>
+            <td data-label="Value">
                 <input class="form-control form-control-sm" type="text" name="conditions[__INDEX__].value">
             </td>
-            <td>
+            <td data-label="Not">
                 <div class="form-check m-0">
                     <input class="form-check-input mt-0" type="checkbox" name="conditions[__INDEX__].negate"
                            aria-label="Invert condition">
                 </div>
             </td>
-            <td>
+            <td data-label="Case">
                 <div class="form-check m-0">
                     <input class="form-check-input mt-0" type="checkbox" name="conditions[__INDEX__].caseSensitive">
                 </div>

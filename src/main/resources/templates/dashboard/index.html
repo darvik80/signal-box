@@ -70,7 +70,7 @@
 
     <h2 class="reveal">Folders</h2>
     <div class="table-responsive reveal">
-        <table class="table table-hover align-middle">
+        <table class="table table-hover align-middle table-labeled">
             <thead>
             <tr>
                 <th>Folder</th>
@@ -80,12 +80,12 @@
             </thead>
             <tbody>
             <tr th:each="folder : ${dashboard.folders}">
-                <td>
+                <td data-label="Folder">
                     <a th:href="@{/messages(folderId=${folder.id})}" th:text="${folder.name}">Name</a>
                     <span class="badge soft" th:if="${folder.system}">system</span>
                 </td>
-                <td class="mono text-muted" th:text="${folder.code}">code</td>
-                <td class="num">
+                <td class="mono text-muted" data-label="Code" th:text="${folder.code}">code</td>
+                <td class="num" data-label="Messages">
                     <a class="mono glow-text" th:href="@{/messages(folderId=${folder.id})}"
                        th:text="${folder.messageCount}">0</a>
                 </td>
@@ -99,7 +99,7 @@
 
     <h2 class="reveal">Accounts with errors</h2>
     <div class="table-responsive reveal">
-        <table class="table table-hover align-middle">
+        <table class="table table-hover align-middle table-labeled">
             <thead>
             <tr>
                 <th>Account</th>
@@ -109,12 +109,12 @@
             </thead>
             <tbody>
             <tr th:each="account : ${dashboard.failingAccounts}">
-                <td>
+                <td data-label="Account">
                     <a th:href="@{/accounts}" th:text="${account.name}">name</a>
                     <span class="badge err" th:unless="${account.enabled}">paused</span>
                 </td>
-                <td class="small text-muted text-nowrap" th:text="${account.lastPollAt}">-</td>
-                <td class="small text-danger-emphasis" th:text="${account.lastError}">error</td>
+                <td class="small text-muted text-nowrap" data-label="Last poll" th:text="${account.lastPollAt}">-</td>
+                <td class="small text-danger-emphasis" data-label="Error" th:text="${account.lastError}">error</td>
             </tr>
             <tr th:if="${#lists.isEmpty(dashboard.failingAccounts)}">
                 <td colspan="3" class="empty-state">All accounts are polling without errors.</td>
@@ -125,7 +125,7 @@
 
     <h2 class="reveal">Recent job runs</h2>
     <div class="table-responsive reveal">
-        <table class="table table-hover align-middle">
+        <table class="table table-hover align-middle table-labeled">
             <thead>
             <tr>
                 <th>Execution</th>
@@ -137,14 +137,14 @@
             </thead>
             <tbody>
             <tr th:each="execution : ${dashboard.recentExecutions}">
-                <td class="mono" th:text="'#' + ${execution.id}">#1</td>
-                <td>
+                <td class="mono" data-label="Execution" th:text="'#' + ${execution.id}">#1</td>
+                <td data-label="Status">
                     <span class="badge"
                           th:classappend="${execution.status == 'COMPLETED'} ? 'ok' : (${execution.status == 'FAILED'} ? 'err' : 'warn')"
                           th:text="${execution.status}">COMPLETED</span>
                 </td>
-                <td class="small text-muted text-nowrap" th:text="${execution.startedAt}">-</td>
-                <td class="small" th:text="${execution.duration}">-</td>
+                <td class="small text-muted text-nowrap" data-label="Started" th:text="${execution.startedAt}">-</td>
+                <td class="small" data-label="Duration" th:text="${execution.duration}">-</td>
                 <td><a class="small" th:href="@{/jobs/{id}(id=${execution.id})}">details</a></td>
             </tr>
             <tr th:if="${#lists.isEmpty(dashboard.recentExecutions)}">

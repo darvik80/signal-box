@@ -58,6 +58,8 @@ public record MailContext(
 
     /**
      * Text used by {@code BODY_TEXT} rules: the plain part when present, otherwise a tag-stripped HTML body.
+     * A label a campaign mailer only ever puts in the markup is therefore invisible here, which is what
+     * {@code BODY_HTML} exists for: it reads the HTML part itself, tags included.
      */
     public String searchableText() {
         if (plainText != null && !plainText.isBlank()) {

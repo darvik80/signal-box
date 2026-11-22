@@ -95,6 +95,7 @@ public class RuleConditionEvaluator {
             case ATTACHMENT_NAME -> context.attachmentNames();
             case ATTACHMENT_TYPE -> context.attachmentTypes();
             case BODY_TEXT -> listOf(context.searchableText());
+            case BODY_HTML -> listOf(context.htmlText());
             case SIZE, ATTACHMENT_COUNT, HAS_HTML, ANY_HEADER -> List.of();
         };
     }
