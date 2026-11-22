@@ -190,6 +190,33 @@ class ReportExtractorTest {
     }
 
     @Test
+    void aRowThatRepeatsAnEarlierOneOfTheSameMessageIsDropped() {
+        when(cache.enabled()).thenReturn(List.of(digestReport(
+                "[^\\n]+\\nBudget: \\$\\d+ - \\$\\d{3,} USD\\n[^\\n]+",
+                column("title", Source.BODY, "([^\\n]+)", 1, Pick.FIRST, true, 0),
+                column("budget", Source.BODY, "Budget: ([^\\n]+)", 1, Pick.FIRST, true, 1))));
+
+        List<Extraction> rows = extractor.extract(1L, 2L, digest("""
+                Fleet dashboard
+                Budget: $300 - $900 USD
+                Skills: System Development
+
+                Data entry for a sheet
+                Budget: $6 - $640 USD
+                Skills: Data Entry
+
+                Fleet dashboard
+                Budget: $300 - $900 USD
+                Skills: System Development
+                """));
+
+        // a mailer that lists one project in two of its lists answers the same row twice; a reader sees it once
+        assertThat(rows).extracting(Extraction::rowNo).containsExactly(0, 1);
+        assertThat(rows).extracting(row -> row.values().getFirst().value())
+                .containsExactly("Fleet dashboard", "Data entry for a sheet");
+    }
+
+    @Test
     void theLinksOfASplitReportAreReadInsideTheirOwnRow() {
         when(cache.enabled()).thenReturn(List.of(digestReport(
                 "[^\\n]+\\nBudget: \\$\\d+ - \\$\\d{3,} USD\\n[^\\n]+",

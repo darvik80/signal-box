@@ -9,8 +9,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -72,9 +74,7 @@ public class ReportExtractor {
             if (!evaluator.matches(report.matchMode(), report.conditions(), context)) {
                 continue;
             }
-            for (Region region : regions(report, context, links)) {
-                answers.add(answer(messageId, jobExecutionId, report, context, region));
-            }
+            keepRows(answers, messageId, jobExecutionId, report, context, links);
         }
         return answers;
     }
@@ -87,11 +87,26 @@ public class ReportExtractor {
     public List<Extraction> answer(long messageId, long jobExecutionId, ReportDefinition report,
                                   MailContext context) {
         List<Extraction> rows = new ArrayList<>();
-        for (Region region : regions(report, context,
-                asksForLinks(report) ? context.linkUrls() : List.of())) {
-            rows.add(answer(messageId, jobExecutionId, report, context, region));
-        }
+        keepRows(rows, messageId, jobExecutionId, report, context,
+                 asksForLinks(report) ? context.linkUrls() : List.of());
         return rows;
+    }
+
+    /**
+     * The rows one template keeps for a message, appended to {@code kept} and numbered along with what is
+     * already in it. A mailer that sends several lists repeats one posting across them, and the second copy
+     * answers with exactly the columns of the first: a job a reader has seen twice is not two jobs, so a row
+     * whose values all repeat an earlier row of the same template in the same message is dropped.
+     */
+    private void keepRows(List<Extraction> kept, long messageId, long jobExecutionId, ReportDefinition report,
+                          MailContext context, List<String> links) {
+        Set<List<Value>> seen = new HashSet<>();
+        for (Region region : regions(report, context, links)) {
+            Extraction row = answer(messageId, jobExecutionId, report, context, region, kept.size());
+            if (seen.add(row.values())) {
+                kept.add(row);
+            }
+        }
     }
 
     /**
@@ -101,14 +116,14 @@ public class ReportExtractor {
      */
     private List<Region> regions(ReportDefinition report, MailContext context, List<String> links) {
         if (!report.splits()) {
-            return List.of(new Region(0, null, links));
+            return List.of(new Region(null, links));
         }
         List<Region> regions = new ArrayList<>();
         Matcher matcher = compile(report.rowPattern(), "rowPattern").matcher(context.searchableText());
         boolean wantsLinks = asksForLinks(report);
         while (regions.size() < MAX_ROWS_PER_MESSAGE && matcher.find()) {
             String text = matcher.group();
-            regions.add(new Region(regions.size(), text, wantsLinks ? MailContext.linksIn(text) : List.of()));
+            regions.add(new Region(text, wantsLinks ? MailContext.linksIn(text) : List.of()));
         }
         return regions;
     }
@@ -118,7 +133,7 @@ public class ReportExtractor {
      * every required column has to have been found.
      */
     private Extraction answer(long messageId, long jobExecutionId, ReportDefinition report, MailContext context,
-                              Region region) {
+                              Region region, int rowNo) {
         List<ReportField> fields = report.fields() == null ? List.of() : report.fields();
         List<Value> values = new ArrayList<>(fields.size());
         boolean complete = true;
@@ -129,7 +144,7 @@ public class ReportExtractor {
                 complete = false;
             }
         }
-        return new Extraction(messageId, report.id(), jobExecutionId, region.rowNo(), complete, values);
+        return new Extraction(messageId, report.id(), jobExecutionId, rowNo, complete, values);
     }
 
     private Value read(ReportField field, MailContext context, Region region) {
@@ -218,11 +233,10 @@ public class ReportExtractor {
     }
 
     /**
-     * The piece of a message one row of a report is read from, counted from the top of the list the message
-     * carries. A null text is the message itself, which is what a template without a row pattern answers at
-     * row {@code 0}, and the links of a region are the addresses written inside it rather than the whole of
-     * what the message carries.
+     * The piece of a message one row of a report is read from. A null text is the message itself, which is what
+     * a template without a row pattern answers at row {@code 0}, and the links of a region are the addresses
+     * written inside it rather than the whole of what the message carries.
      */
-    private record Region(int rowNo, String text, List<String> links) {
+    private record Region(String text, List<String> links) {
     }
 }
