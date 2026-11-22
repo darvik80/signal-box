@@ -14,8 +14,9 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The answers a report got from the archive: one header row per (message, report) and one row per column that
- * was asked about it. Statements live in {@code mybatis/MessageReportRepository.xml}.
+ * The answers a report got from the archive: one header row per answer a message gives - which is one per row
+ * of a template that splits a digest - and one row per column that was asked about it. Statements live in
+ * {@code mybatis/MessageReportRepository.xml}.
  *
  * <p>Values are key-value rows rather than one document per message, because the point of extracting during
  * the batch run is that a column can then be sorted, filtered and exported without reading any EML again. That
@@ -36,51 +37,71 @@ public interface MessageReportRepository {
      * whose predicates were tightened does not keep showing old hits. A paused template keeps its rows:
      * switching extraction off is not a reason to lose the answers it gave. An empty list therefore means
      * "this message is in no active report", which is why a failed extraction is not written at all.
+     *
+     * <p>A report that splits writes as many header rows as the message answered, and a digest that grew
+     * shorter since the last run would otherwise keep the rows it no longer has: the highest row kept is
+     * therefore cut off from above before the new answers are written.
      */
     default void persist(long messageId, List<Extraction> extractions) {
         List<Long> kept = extractions.stream().map(Extraction::reportId).toList();
         dropOther(messageId, kept);
         dropOtherValues(messageId, kept);
+        Map<Long, Integer> highest = new LinkedHashMap<>();
+        for (Extraction extraction : extractions) {
+            highest.merge(extraction.reportId(), extraction.rowNo(), Math::max);
+        }
+        highest.forEach((reportId, rowNo) -> {
+            dropRowsAbove(messageId, reportId, rowNo);
+            dropRowValuesAbove(messageId, reportId, rowNo);
+        });
         saveAll(extractions);
     }
 
     /**
-     * Stores one answer set, overwriting whatever this message had for this report. Idempotent, so
+     * Stores one answer set, overwriting whatever this row of this message had for this report. Idempotent, so
      * reprocessing a message is safe the same way a folder link is.
      */
     default void replace(Extraction extraction) {
-        putHeader(extraction.messageId(), extraction.reportId(), extraction.complete(), Instant.now(),
+        int rowNo = extraction.rowNo();
+        putHeader(extraction.messageId(), extraction.reportId(), rowNo, extraction.complete(), Instant.now(),
                 extraction.jobExecutionId());
-        clearValues(extraction.messageId(), extraction.reportId());
+        clearValues(extraction.messageId(), extraction.reportId(), rowNo);
         List<Value> values = extraction.values();
         for (int i = 0; i < values.size(); i++) {
-            addValue(extraction.messageId(), extraction.reportId(), values.get(i), i);
+            addValue(extraction.messageId(), extraction.reportId(), rowNo, values.get(i), i);
         }
     }
 
     void putHeader(@Param("messageId") long messageId, @Param("reportId") long reportId,
-                   @Param("complete") boolean complete, @Param("now") Instant now,
+                   @Param("rowNo") int rowNo, @Param("complete") boolean complete, @Param("now") Instant now,
                    @Param("executionId") long jobExecutionId);
 
     void dropOther(@Param("messageId") long messageId, @Param("keep") List<Long> keptReportIds);
 
     void dropOtherValues(@Param("messageId") long messageId, @Param("keep") List<Long> keptReportIds);
 
-    void clearValues(@Param("messageId") long messageId, @Param("reportId") long reportId);
+    void dropRowsAbove(@Param("messageId") long messageId, @Param("reportId") long reportId,
+                       @Param("keepThrough") int rowNo);
+
+    void dropRowValuesAbove(@Param("messageId") long messageId, @Param("reportId") long reportId,
+                            @Param("keepThrough") int rowNo);
+
+    void clearValues(@Param("messageId") long messageId, @Param("reportId") long reportId,
+                     @Param("rowNo") int rowNo);
 
     void addValue(@Param("messageId") long messageId, @Param("reportId") long reportId,
-                  @Param("v") Value value, @Param("position") int position);
+                  @Param("rowNo") int rowNo, @Param("v") Value value, @Param("position") int position);
 
-    default Map<Long, List<Value>> valuesFor(long reportId, Collection<Long> messageIds) {
-        Map<Long, List<Value>> byMessage = new LinkedHashMap<>();
+    default Map<RowKey, List<Value>> valuesFor(long reportId, Collection<Long> messageIds) {
+        Map<RowKey, List<Value>> byRow = new LinkedHashMap<>();
         if (messageIds.isEmpty()) {
-            return byMessage;
+            return byRow;
         }
         for (ValueRow row : selectValues(reportId, messageIds)) {
-            byMessage.computeIfAbsent(row.messageId(), key -> new ArrayList<>())
+            byRow.computeIfAbsent(row.key(), key -> new ArrayList<>())
                     .add(new Value(row.fieldKey(), row.value(), row.matched()));
         }
-        return byMessage;
+        return byRow;
     }
 
     /**
@@ -114,7 +135,7 @@ public interface MessageReportRepository {
 
     /**
      * The messages that already belong to the report, newest first and capped, which is the snapshot a
-     * re-extract queues.
+     * re-extract queues. A message of a splitting report has several answer rows, so these are named once.
      */
     List<Long> selectMessageIds(@Param("reportId") long reportId, @Param("limit") int limit);
 
@@ -136,9 +157,11 @@ public interface MessageReportRepository {
     }
 
     /**
-     * One message answered by one template, as the pipeline hands it to the writer.
+     * One message answered by one template, as the pipeline hands it to the writer. {@code rowNo} numbers the
+     * answers of a template that splits its message, and is {@code 0} for every report that reads one message
+     * as one row.
      */
-    public record Extraction(long messageId, long reportId, long jobExecutionId, boolean complete,
+    public record Extraction(long messageId, long reportId, long jobExecutionId, int rowNo, boolean complete,
                              List<Value> values) {
     }
 
@@ -150,13 +173,29 @@ public interface MessageReportRepository {
     }
 
     /**
-     * A joined row of the report table: the message a reader recognises plus the completeness of its answer.
+     * A joined row of the report table: the message a reader recognises, the answer of one row of it, and the
+     * completeness of that answer.
      */
-    public record RowView(long messageId, Instant receivedAt, String subject, String fromAddr, boolean complete,
-                          Instant extractedAt, String sortValue) {
+    public record RowView(long messageId, int rowNo, Instant receivedAt, String subject, String fromAddr,
+                          boolean complete, Instant extractedAt, String sortValue) {
+
+        public RowKey key() {
+            return new RowKey(messageId, rowNo);
+        }
     }
 
-    public record ValueRow(long messageId, String fieldKey, String value, boolean matched) {
+    public record ValueRow(long messageId, int rowNo, String fieldKey, String value, boolean matched) {
+
+        public RowKey key() {
+            return new RowKey(messageId, rowNo);
+        }
+    }
+
+    /**
+     * The line a message answers in one report. A report that does not split its messages has one of these per
+     * message, and the number is always {@code 0}.
+     */
+    public record RowKey(long messageId, int rowNo) {
     }
 
     /**

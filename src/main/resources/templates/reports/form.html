@@ -55,7 +55,7 @@
             </div>
 
             <div class="row g-3 mt-1">
-                <div class="col-md-8 col-xl-6">
+                <div class="col-md-6 col-xl-5">
                     <label class="form-label" for="linkField">Column to render as a link</label>
                     <input class="form-control mono" type="text" id="linkField" th:field="*{linkField}"
                            list="column-keys" placeholder="apply_link">
@@ -65,6 +65,19 @@
                     <div class="form-text">Leave it empty when no column of this report is a URL.</div>
                     <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('linkField')}"
                          th:errors="*{linkField}"></div>
+                </div>
+                <div class="col-md-6 col-xl-7">
+                    <label class="form-label" for="linkBase">Host of a link that is only a path</label>
+                    <input class="form-control mono" type="text" id="linkBase" th:field="*{linkBase}"
+                           placeholder="https://www.freelancer.com">
+                    <div class="form-text">
+                        A digest spells the address of its item as a path, such as
+                        <span class="mono">/projects/web-design/project.html</span>. This is the host the report
+                        reads that path against, so the column becomes a link instead of a piece of text. A value
+                        that already carries an address is used as it stands.
+                    </div>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('linkBase')}"
+                         th:errors="*{linkBase}"></div>
                 </div>
             </div>
 
@@ -129,6 +142,29 @@
             </div>
             <div class="mt-2">
                 <button type="button" class="btn btn-outline-secondary btn-sm" data-add-condition>Add condition</button>
+            </div>
+
+            <hr>
+
+            <h2 class="h5">When one message is several rows</h2>
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label" for="rowPattern">Expression that matches one item of the list</label>
+                    <input class="form-control mono" type="text" id="rowPattern" th:field="*{rowPattern}"
+                           placeholder="(?s)Budget: \$.+?(?=\nBudget:|\z)">
+                    <div class="form-text">
+                        Every match becomes one row of the report, and the text it covered is what the columns
+                        below are read from. Leave it empty when a message is a single thing. What the message
+                        holds once - its subject, its sender, a header - is still read from the message itself,
+                        because a row of a list does not repeat it.
+                    </div>
+                    <div class="form-text">
+                        The list is filtered here as much as by the conditions above: an expression that matches
+                        only the items worth answering leaves the rest of the digest out of the report entirely.
+                    </div>
+                    <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('rowPattern')}"
+                         th:errors="*{rowPattern}"></div>
+                </div>
             </div>
 
             <hr>

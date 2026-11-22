@@ -200,6 +200,12 @@ CREATE TABLE IF NOT EXISTS report_definition
     -- report_field.field_key rather than pointing at a row, because a saved report outlives the edits of its
     -- columns and a dangling key is simply shown as no link at all.
     link_field  TEXT,
+    -- The part written in front of a link value that is a path rather than an address. The text part of a
+    -- campaign mail spells its links as paths, so without a base the column is unreadable as a link.
+    link_base   TEXT,
+    -- One message can carry several things a report is about: a digest of twenty projects is twenty rows.
+    -- Every match of this expression is one row, and the text it matched is the region its columns read.
+    row_pattern TEXT,
     created_at  TEXT    NOT NULL,
     updated_at  TEXT    NOT NULL
 );
@@ -240,28 +246,31 @@ CREATE TABLE IF NOT EXISTS report_field
 CREATE INDEX IF NOT EXISTS idx_report_field_report ON report_field (report_id, position);
 
 -- The answers, written by the batch job next to the folder assignments. complete is what lets the UI say
--- "this row is missing something" instead of showing an empty cell nobody notices.
+-- "this row is missing something" instead of showing an empty cell nobody notices. A message a report splits
+-- into several rows holds one row per piece of it, numbered in the order the pieces were found.
 CREATE TABLE IF NOT EXISTS message_report
 (
     message_id       INTEGER NOT NULL REFERENCES mail_message (id) ON DELETE CASCADE,
     report_id        INTEGER NOT NULL REFERENCES report_definition (id) ON DELETE CASCADE,
+    row_no           INTEGER NOT NULL DEFAULT 0,
     complete         INTEGER NOT NULL DEFAULT 1,
     extracted_at     TEXT    NOT NULL,
     job_execution_id INTEGER,
-    PRIMARY KEY (message_id, report_id)
+    PRIMARY KEY (message_id, report_id, row_no)
 );
 
-CREATE INDEX IF NOT EXISTS idx_message_report ON message_report (report_id, complete, message_id);
+CREATE INDEX IF NOT EXISTS idx_message_report ON message_report (report_id, complete, message_id, row_no);
 
 CREATE TABLE IF NOT EXISTS message_report_value
 (
     message_id INTEGER NOT NULL REFERENCES mail_message (id) ON DELETE CASCADE,
     report_id  INTEGER NOT NULL REFERENCES report_definition (id) ON DELETE CASCADE,
+    row_no     INTEGER NOT NULL DEFAULT 0,
     field_key  TEXT    NOT NULL,
     value      TEXT,
     matched    INTEGER NOT NULL DEFAULT 0,
     position   INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (message_id, report_id, field_key)
+    PRIMARY KEY (message_id, report_id, row_no, field_key)
 );
 
 -- Sorting and filtering a report column is the whole point of keeping values in rows rather than in one

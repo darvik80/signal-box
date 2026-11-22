@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.cogitor.signal.repository.MigrationRepository">
+
+    <!--
+      The table is a parameter of the pragma function rather than part of the statement text, so the caller
+      cannot ask for anything outside the schema of its own database.
+    -->
+    <select id="columns" resultType="string">
+        SELECT name FROM pragma_table_info(#{table})
+    </select>
+
+    <!-- Keep the shape of everything below in step with db/schema.sql, which creates it on a fresh install. -->
+    <update id="addReportRowPattern">
+        ALTER TABLE report_definition ADD COLUMN row_pattern TEXT
+    </update>
+
+    <update id="addReportLinkBase">
+        ALTER TABLE report_definition ADD COLUMN link_base TEXT
+    </update>
+
+    <update id="dropReportAnswerValues">
+        DROP TABLE IF EXISTS message_report_value
+    </update>
+
+    <update id="createReportAnswerValues">
+        CREATE TABLE IF NOT EXISTS message_report_value
+        (
+            message_id INTEGER NOT NULL REFERENCES mail_message (id) ON DELETE CASCADE,
+            report_id  INTEGER NOT NULL REFERENCES report_definition (id) ON DELETE CASCADE,
+            row_no     INTEGER NOT NULL DEFAULT 0,
+            field_key  TEXT    NOT NULL,
+            value      TEXT,
+            matched    INTEGER NOT NULL DEFAULT 0,
+            position   INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (message_id, report_id, row_no, field_key)
+        )
+    </update>
+
+    <update id="indexReportAnswerValues">
+        CREATE INDEX IF NOT EXISTS idx_message_report_value
+            ON message_report_value (report_id, field_key, matched)
+    </update>
+
+    <update id="dropReportAnswers">
+        DROP TABLE IF EXISTS message_report
+    </update>
+
+    <update id="createReportAnswers">
+        CREATE TABLE IF NOT EXISTS message_report
+        (
+            message_id       INTEGER NOT NULL REFERENCES mail_message (id) ON DELETE CASCADE,
+            report_id        INTEGER NOT NULL REFERENCES report_definition (id) ON DELETE CASCADE,
+            row_no           INTEGER NOT NULL DEFAULT 0,
+            complete         INTEGER NOT NULL DEFAULT 1,
+            extracted_at     TEXT    NOT NULL,
+            job_execution_id INTEGER,
+            PRIMARY KEY (message_id, report_id, row_no)
+        )
+    </update>
+
+    <update id="indexReportAnswers">
+        CREATE INDEX IF NOT EXISTS idx_message_report
+            ON message_report (report_id, complete, message_id, row_no)
+    </update>
+
+</mapper>

@@ -92,19 +92,39 @@ public record MailContext(
     public List<String> linkUrls() {
         Set<String> urls = new LinkedHashSet<>();
         if (htmlText != null) {
-            Matcher attribute = LINK_ATTRIBUTE.matcher(htmlText);
-            while (attribute.find()) {
-                collectUrl(attribute.group(1) != null ? attribute.group(1) : attribute.group(2), urls);
-                if (attribute.group(1) == null && attribute.group(2) == null) {
-                    collectUrl(attribute.group(3), urls);
-                }
+            collectLinks(htmlText, urls);
+        }
+        collectLinks(searchableText(), urls);
+        return List.copyOf(urls);
+    }
+
+    /**
+     * The addresses written inside one piece of the message, which is how a report that splits a digest into
+     * rows asks for the link of a single item of it. A fragment of stripped text carries its addresses as
+     * words, a fragment of markup as attributes; both are read here, so the caller hands over the region its
+     * row pattern matched without caring which of the two it came from.
+     */
+    public static List<String> linksIn(String fragment) {
+        if (fragment == null || fragment.isBlank()) {
+            return List.of();
+        }
+        Set<String> urls = new LinkedHashSet<>();
+        collectLinks(fragment, urls);
+        return List.copyOf(urls);
+    }
+
+    private static void collectLinks(String text, Set<String> urls) {
+        Matcher attribute = LINK_ATTRIBUTE.matcher(text);
+        while (attribute.find()) {
+            collectUrl(attribute.group(1) != null ? attribute.group(1) : attribute.group(2), urls);
+            if (attribute.group(1) == null && attribute.group(2) == null) {
+                collectUrl(attribute.group(3), urls);
             }
         }
-        Matcher bare = BARE_URL.matcher(searchableText());
+        Matcher bare = BARE_URL.matcher(text);
         while (bare.find()) {
             collectUrl(bare.group(), urls);
         }
-        return List.copyOf(urls);
     }
 
     private static void collectUrl(String candidate, Set<String> urls) {

@@ -37,7 +37,8 @@ public class SecurityConfig {
                                                    ObjectProvider<AccessTokenFilter> bearerFilter) throws Exception {
         String endpoint = properties.mcp().path();
         http.authorizeHttpRequests(requests -> requests
-                .requestMatchers("/webjars/**", "/css/**", "/js/**", "/favicon.ico", "/error", "/login").permitAll()
+                .requestMatchers("/webjars/**", "/css/**", "/js/**", "/favicon.ico", "/favicon.svg",
+                        "/error", "/login").permitAll()
                 // the token filter in front of the chain answers unauthenticated calls itself
                 .requestMatchers(endpoint).permitAll()
                 .requestMatchers("/actuator/**").hasRole("ADMIN")

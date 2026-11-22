@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="${title != null} ? ${title} + ' · Signal Box' : 'Signal Box'">Signal Box</title>
+    <link rel="icon" th:href="@{/favicon.svg}" type="image/svg+xml">
     <!--
       Bootstrap is packaged inside the application jar and served from /webjars, so the UI needs no
       internet access. The bundle carries the collapse and dismiss behaviours used below.

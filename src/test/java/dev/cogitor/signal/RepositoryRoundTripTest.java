@@ -547,6 +547,9 @@ class RepositoryRoundTripTest {
         assertThat(loaded.priority()).isEqualTo(7);
         assertThat(loaded.matchMode()).isEqualTo(MailRule.MatchMode.ALL);
         assertThat(loaded.linkField()).isEqualTo("apply_link");
+        // a template that was written without the list of a message answers one row per message
+        assertThat(loaded.splits()).isFalse();
+        assertThat(loaded.linkBase()).isNull();
         assertThat(loaded.conditions()).extracting(RuleCondition::position).containsExactly(0, 1);
         assertThat(loaded.conditions().getFirst().value()).isEqualTo("linkedin.com");
         // the inverted predicate keeps both its flag and its operand
@@ -579,12 +582,20 @@ class RepositoryRoundTripTest {
         // an update rewrites the columns instead of appending to them, so a renamed key leaves no ghost behind
         reports.update(loaded.toBuilder()
                 .name("renamed-report")
+                .linkBase("https://www.freelancer.com")
+                .rowPattern("(?s)Budget: .+?(?=\\nBudget:|\\z)")
                 .fields(List.of(column("company", ReportField.Source.SUBJECT, "X-Mailer", "at (.+)", 2,
                         ReportField.Pick.LAST, false)))
                 .build());
         ReportDefinition updated = reports.findById(id).orElseThrow();
         assertThat(updated.name()).isEqualTo("renamed-report");
         assertThat(updated.conditions()).hasSize(2);
+        // a template that reads a list, and the host its paths are links on
+        assertThat(updated.rowPattern()).isEqualTo("(?s)Budget: .+?(?=\\nBudget:|\\z)");
+        assertThat(updated.linkBase()).isEqualTo("https://www.freelancer.com");
+        assertThat(updated.splits()).isTrue();
+        assertThat(updated.link("/projects/web-design/vacancy.html"))
+                .isEqualTo("https://www.freelancer.com/projects/web-design/vacancy.html");
         assertThat(updated.fields()).singleElement().satisfies(field -> {
             assertThat(field.fieldKey()).isEqualTo("company");
             assertThat(field.headerName()).isEqualTo("X-Mailer");
@@ -615,15 +626,15 @@ class RepositoryRoundTripTest {
         long second = message("e-2", base.plusSeconds(60));
         answers.persist(first, List.of(extraction(first, reportId, true, "Engineer", "Beta")));
         // a column that stopped hitting is stored as an unmatched null instead of being left out
-        answers.persist(second, List.of(new MessageReportRepository.Extraction(second, reportId, 11L, false,
+        answers.persist(second, List.of(new MessageReportRepository.Extraction(second, reportId, 11L, 0, false,
                 List.of(
                         new MessageReportRepository.Value("position", "Clerk", true),
                         new MessageReportRepository.Value("company", null, false)))));
 
-        assertThat(answers.valuesFor(reportId, List.of(first, second)).get(first))
+        assertThat(answers.valuesFor(reportId, List.of(first, second)).get(row(first)))
                 .extracting(MessageReportRepository.Value::fieldKey, MessageReportRepository.Value::value)
                 .containsExactly(tuple("position", "Engineer"), tuple("company", "Beta"));
-        assertThat(answers.valuesFor(reportId, List.of(second)).get(second)).last()
+        assertThat(answers.valuesFor(reportId, List.of(second)).get(row(second))).last()
                 .satisfies(value -> {
                     assertThat(value.matched()).isFalse();
                     assertThat(value.value()).isNull();
@@ -655,11 +666,11 @@ class RepositoryRoundTripTest {
         answers.persist(first, List.of(extraction(first, reportId, true, "Engineer", "Beta")));
         assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(2);
         // renaming a column drops its old rows rather than keeping a ghost key
-        answers.persist(first, List.of(new MessageReportRepository.Extraction(first, reportId, 12L, true,
+        answers.persist(first, List.of(new MessageReportRepository.Extraction(first, reportId, 12L, 0, true,
                 List.of(
                         new MessageReportRepository.Value("role", "Engineer", true),
                         new MessageReportRepository.Value("company", "Beta", true)))));
-        assertThat(answers.valuesFor(reportId, List.of(first)).get(first))
+        assertThat(answers.valuesFor(reportId, List.of(first)).get(row(first)))
                 .extracting(MessageReportRepository.Value::fieldKey).containsExactly("role", "company");
 
         // the snapshot a re-extract queues is the newest first, capped at what the bulk run may take
@@ -674,16 +685,49 @@ class RepositoryRoundTripTest {
 
         // a template the message no longer belongs to is retired, a paused one keeps its answers
         long paused = reports.insert(report("paused-report", false, 6, List.of(), List.of()));
-        answers.replace(new MessageReportRepository.Extraction(first, paused, 13L, true,
+        answers.replace(new MessageReportRepository.Extraction(first, paused, 13L, 0, true,
                 List.of(new MessageReportRepository.Value("kept", "yes", true))));
         answers.persist(first, List.of());
-        assertThat(answers.valuesFor(paused, List.of(first))).containsKey(first);
+        assertThat(answers.valuesFor(paused, List.of(first))).containsKey(row(first));
         assertThat(answers.valuesFor(reportId, List.of(first))).isEmpty();
         assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(1);
 
         // the value rows hang off the template, so deleting it takes them with it
         reports.delete(paused);
         assertThat(answers.valuesFor(paused, List.of(first))).isEmpty();
+        reports.delete(reportId);
+    }
+
+    @Test
+    @DisplayName("message report values: one answer row per item of a split message")
+    void splitReportRows() {
+        long reportId = reports.insert(report("digest", true, 5, List.of(), List.of(
+                column("title", ReportField.Source.BODY, null, "(.+)", 1, ReportField.Pick.FIRST, true))));
+        long messageId = message("d-1", base);
+        answers.persist(messageId, List.of(
+                item(messageId, reportId, 0, "First project"),
+                item(messageId, reportId, 1, "Second project"),
+                item(messageId, reportId, 2, "Third project")));
+
+        // the pieces of one mail are separate lines of the table, in the order the message carried them
+        assertThat(answers.rows(reportId, null, null, null, false, "title", false, 10, 0))
+                .extracting(MessageReportRepository.RowView::rowNo, MessageReportRepository.RowView::sortValue)
+                .containsExactly(tuple(0, "First project"), tuple(1, "Second project"),
+                        tuple(2, "Third project"));
+        assertThat(answers.valuesFor(reportId, List.of(messageId)).get(new MessageReportRepository.RowKey(
+                messageId, 1)))
+                .singleElement().satisfies(value -> assertThat(value.value()).isEqualTo("Second project"));
+        // a search that hits one item names that item, not the whole message
+        assertThat(answers.rows(reportId, "second", null, null, false, null, true, 10, 0)).singleElement()
+                .satisfies(row -> assertThat(row.rowNo()).isEqualTo(1));
+        // and the re-extract snapshot asks for the message once, however many rows it answered
+        assertThat(answers.selectMessageIds(reportId, 10)).containsExactly(messageId);
+        assertThat(answers.statsByReport().get(reportId).total()).isEqualTo(3);
+
+        // a digest that grew shorter loses the rows it no longer has, of the header and of the values alike
+        answers.persist(messageId, List.of(item(messageId, reportId, 0, "First project")));
+        assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(1);
+        assertThat(answers.valuesFor(reportId, List.of(messageId))).hasSize(1);
         reports.delete(reportId);
     }
 
@@ -869,9 +913,20 @@ class RepositoryRoundTripTest {
     /** One complete answer with both columns hitting, as the pipeline hands it to the writer. */
     private MessageReportRepository.Extraction extraction(long messageId, long reportId, boolean complete,
                                                           String position, String company) {
-        return new MessageReportRepository.Extraction(messageId, reportId, 10L, complete, List.of(
+        return new MessageReportRepository.Extraction(messageId, reportId, 10L, 0, complete, List.of(
                 new MessageReportRepository.Value("position", position, true),
                 new MessageReportRepository.Value("company", company, true)));
+    }
+
+    /** One row of a report that reads a message as a list: the item number is part of the answer. */
+    private MessageReportRepository.Extraction item(long messageId, long reportId, int rowNo, String title) {
+        return new MessageReportRepository.Extraction(messageId, reportId, 10L, rowNo, true,
+                List.of(new MessageReportRepository.Value("title", title, true)));
+    }
+
+    /** The stored line of a message that is answered as one row. */
+    private MessageReportRepository.RowKey row(long messageId) {
+        return new MessageReportRepository.RowKey(messageId, 0);
     }
 
     /** The template the seed ships with, which is the other row the code uniqueness has to see. */

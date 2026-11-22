@@ -106,6 +106,7 @@ public class ReportService {
         errors.putAll(validateConditions(form));
         errors.putAll(validateColumns(form));
         validateLink(form, errors);
+        validateRows(form, errors);
         return errors;
     }
 
@@ -136,9 +137,11 @@ public class ReportService {
     }
 
     /**
-     * Replays the template against the stored EML of one message and reports every column, whether or not the
-     * message belongs to the report: an operator who fixes a pattern wants to see what the pattern found, not
-     * only that the predicates were satisfied.
+     * Replays the template against the stored EML of one message and reports every column of every row it
+     * takes from it, whether or not the message belongs to the report: an operator who fixes a pattern wants to
+     * see what the pattern found, not only that the predicates were satisfied. A template that splits the
+     * message answers as many rows as its expression matched, and one that matched nothing answers none, which
+     * is the difference between an outdated template and a message that simply does not carry the list.
      */
     public ReportTestResult test(long reportId, long messageId) {
         ReportDefinition report = require(reportId);
@@ -157,17 +160,20 @@ public class ReportService {
                     report.definition(), List.of());
         }
         boolean matched = evaluator.matches(report.matchMode(), report.conditions(), context);
-        Extraction answer = extractor.answer(messageId, 0L, report, context);
-        List<ColumnResult> columns = new ArrayList<>();
         List<ReportField> fields = report.fields();
-        for (int i = 0; i < fields.size(); i++) {
-            ReportField field = fields.get(i);
-            var value = answer.values().get(i);
-            columns.add(new ColumnResult(field.fieldKey(), field.label(), field.source().name(), value.value(),
-                    value.matched(), field.required()));
+        List<TestRow> rows = new ArrayList<>();
+        for (Extraction answer : extractor.answer(messageId, 0L, report, context)) {
+            List<ColumnResult> columns = new ArrayList<>();
+            for (int i = 0; i < fields.size(); i++) {
+                ReportField field = fields.get(i);
+                var value = answer.values().get(i);
+                columns.add(new ColumnResult(field.fieldKey(), field.label(), field.source().name(),
+                        value.value(), value.matched(), field.required()));
+            }
+            rows.add(new TestRow(answer.rowNo(), List.copyOf(columns)));
         }
         String summary = text.of(matched ? "flash.report.testMatched" : "flash.report.testNotMatched", messageId);
-        return new ReportTestResult(matched, summary, report.definition(), List.copyOf(columns));
+        return new ReportTestResult(matched, summary, report.definition(), List.copyOf(rows));
     }
 
     /**
@@ -302,6 +308,8 @@ public class ReportService {
                 .priority(form.getPriority() == null ? 100 : form.getPriority())
                 .matchMode(form.getMatchMode() == null ? MailRule.MatchMode.ALL : form.getMatchMode())
                 .linkField(blank(form.getLinkField()) ? null : form.getLinkField().trim())
+                .linkBase(blank(form.getLinkBase()) ? null : form.getLinkBase().trim())
+                .rowPattern(blank(form.getRowPattern()) ? null : form.getRowPattern().trim())
                 .conditions(toConditions(form))
                 .fields(fields)
                 .createdAt(createdAt)
@@ -319,6 +327,15 @@ public class ReportService {
                 .anyMatch(row -> link.equalsIgnoreCase(row.getFieldKey().trim()));
         if (!known) {
             errors.put("linkField", MessageRef.of("field.report.linkUnknown", link));
+        }
+    }
+
+    private void validateRows(ReportForm form, Map<String, MessageRef> errors) {
+        if (!blank(form.getRowPattern()) && !compiles(form.getRowPattern())) {
+            errors.put("rowPattern", MessageRef.of("field.report.rowPatternBad"));
+        }
+        if (!blank(form.getLinkBase()) && !ReportDefinition.isAddress(form.getLinkBase().trim())) {
+            errors.put("linkBase", MessageRef.of("field.report.linkBaseBad", form.getLinkBase().trim()));
         }
     }
 
@@ -488,11 +505,12 @@ public class ReportService {
                                boolean required) {
     }
 
-    public record ReportTestResult(boolean matched, String summary, String definition,
-                                   List<ColumnResult> columns) {
+    /**
+     * One row the template took from the message, in the order the message carried it.
+     */
+    public record TestRow(int rowNo, List<ColumnResult> columns) {
+    }
 
-        public List<ColumnResult> missing() {
-            return columns.stream().filter(column -> !column.matched()).toList();
-        }
+    public record ReportTestResult(boolean matched, String summary, String definition, List<TestRow> rows) {
     }
 }

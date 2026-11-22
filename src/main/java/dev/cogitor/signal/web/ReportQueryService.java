@@ -4,6 +4,7 @@ import dev.cogitor.signal.domain.ReportDefinition;
 import dev.cogitor.signal.domain.ReportField;
 import dev.cogitor.signal.i18n.UiText;
 import dev.cogitor.signal.repository.MessageReportRepository;
+import dev.cogitor.signal.repository.MessageReportRepository.RowKey;
 import dev.cogitor.signal.repository.MessageReportRepository.RowView;
 import dev.cogitor.signal.repository.MessageReportRepository.Stat;
 import dev.cogitor.signal.repository.MessageReportRepository.Value;
@@ -78,8 +79,9 @@ public class ReportQueryService {
     }
 
     /**
-     * The same rows as comma separated text, one line per message, in the order of the table the reader is
-     * looking at. The fixed first columns carry the reference back to the original message.
+     * The same rows as comma separated text, one line per answer, in the order of the table the reader is
+     * looking at. The fixed first columns carry the reference back to the original message, and a report that
+     * splits its messages names which piece of it the line is.
      */
     public String csv(long reportId, Filters filters) {
         ReportDefinition report = require(reportId);
@@ -87,11 +89,15 @@ public class ReportQueryService {
         List<RowView> rows = answers.rows(reportId, filters.freeText(), filters.sinceStart(),
                 filters.untilEnd(), filters.onlyIncomplete(), sort, filters.descending(), MAX_CSV_ROWS, 0);
         List<ReportField> fields = fieldsOf(report);
+        boolean numbered = report.splits();
         StringBuilder csv = new StringBuilder();
-        appendRow(csv, header(fields));
+        appendRow(csv, header(fields, numbered));
         for (TableRow row : pageRows(report, rows)) {
             List<String> cells = new ArrayList<>();
             cells.add(String.valueOf(row.row().messageId()));
+            if (numbered) {
+                cells.add(String.valueOf(row.row().rowNo()));
+            }
             cells.add(String.valueOf(row.row().receivedAt()));
             cells.add(row.row().subject());
             cells.add(row.row().fromAddr());
@@ -137,19 +143,20 @@ public class ReportQueryService {
     }
 
     /**
-     * The page at two queries: the joined rows first, then every stored value of exactly those messages.
+     * The page at two queries: the joined answer rows first, then every stored value of exactly those messages.
+     * The values are read per answer row, so two projects of one digest never share a cell.
      */
     private List<TableRow> pageRows(ReportDefinition report, List<RowView> rows) {
         if (rows.isEmpty()) {
             return List.of();
         }
         List<Long> ids = rows.stream().map(RowView::messageId).toList();
-        Map<Long, List<Value>> stored = answers.valuesFor(report.id(), ids);
+        Map<RowKey, List<Value>> stored = answers.valuesFor(report.id(), ids);
         List<ReportField> fields = fieldsOf(report);
         List<TableRow> items = new ArrayList<>();
         for (RowView row : rows) {
             Map<String, Value> byKey = new LinkedHashMap<>();
-            for (Value value : stored.getOrDefault(row.messageId(), List.of())) {
+            for (Value value : stored.getOrDefault(row.key(), List.of())) {
                 byKey.put(value.fieldKey(), value);
             }
             Map<String, String> values = new LinkedHashMap<>();
@@ -170,9 +177,13 @@ public class ReportQueryService {
         return items;
     }
 
+    /**
+     * The address the row points at, which is the link column of the template read through the base the report
+     * carries: a digest of projects spells its links as paths, and a path is only a link from a host.
+     */
     private static String linkOf(ReportDefinition report, Map<String, String> values) {
         String key = report.linkField();
-        return key == null ? null : values.get(key);
+        return key == null ? null : report.link(values.get(key));
     }
 
     private static List<ReportField> fieldsOf(ReportDefinition report) {
@@ -180,8 +191,16 @@ public class ReportQueryService {
     }
 
     /** The fixed first columns, then the columns of the template in editor order. */
-    private static List<String> header(List<ReportField> fields) {
-        List<String> cells = new ArrayList<>(List.of("ID", "Received", "Subject", "Sender", "Complete"));
+    private static List<String> header(List<ReportField> fields, boolean numbered) {
+        List<String> cells = new ArrayList<>();
+        cells.add("ID");
+        if (numbered) {
+            cells.add("Row");
+        }
+        cells.add("Received");
+        cells.add("Subject");
+        cells.add("Sender");
+        cells.add("Complete");
         cells.addAll(fields.stream().map(ReportField::label).toList());
         return cells;
     }

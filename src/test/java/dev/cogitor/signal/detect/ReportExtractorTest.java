@@ -155,10 +155,72 @@ class ReportExtractorTest {
         ReportDefinition report = linkedInReport(
                 column("position", Source.SUBJECT, "New job: (.+) at", 1, Pick.FIRST, true, 0));
 
-        Extraction answer = extractor.answer(1L, 2L, report, message("Invoice", "billing@example.org", null, null));
+        List<Extraction> rows = extractor.answer(1L, 2L, report,
+                message("Invoice", "billing@example.org", null, null));
 
-        assertThat(answer.reportId()).isEqualTo(REPORT_ID);
-        assertThat(answer.values()).singleElement().satisfies(value -> assertThat(value.matched()).isFalse());
+        assertThat(rows).singleElement().satisfies(answer -> {
+            assertThat(answer.reportId()).isEqualTo(REPORT_ID);
+            // a template without a row pattern answers the message as one row, numbered 0
+            assertThat(answer.rowNo()).isZero();
+            assertThat(answer.values()).singleElement().satisfies(value ->
+                    assertThat(value.matched()).isFalse());
+        });
+    }
+
+    @Test
+    void everyItemOfADigestIsAnsweredAsItsOwnRow() {
+        when(cache.enabled()).thenReturn(List.of(digestReport(
+                "[^\\n]+\\nBudget: \\$[\\d,]+ - \\$[1-9][\\d,]{2,}[^\\n]*\\n[^\\n]+\\n[^\\n]+",
+                column("title", Source.BODY, "([^\\n]+)", 1, Pick.FIRST, true, 0),
+                column("budget", Source.BODY, "Budget: ([^\\n]+)", 1, Pick.FIRST, true, 1),
+                column("apply", Source.BODY, "(/projects/\\S+)", 1, Pick.FIRST, true, 2),
+                column("seen", Source.SUBJECT, "digest for (.+)", 1, Pick.FIRST, false, 3))));
+
+        List<Extraction> rows = extractor.extract(1L, 2L, digest());
+
+        // the mail carries three projects, the expression names two of them, and the cheap one never arrives
+        assertThat(rows).extracting(Extraction::rowNo).containsExactly(0, 1);
+        assertThat(rows.getFirst().values()).extracting(Value::value)
+                .containsExactly("WordPress site for a bakery", "$250 - $750 USD",
+                        "/projects/website-design/bakery.html", "you");
+        assertThat(rows.getLast().values()).extracting(Value::value)
+                .containsExactly("Fleet dashboard", "$16 - $135 USD/hr",
+                        "/projects/system-development/fleet.html", "you");
+        assertThat(rows).allSatisfy(row -> assertThat(row.complete()).isTrue());
+    }
+
+    @Test
+    void theLinksOfASplitReportAreReadInsideTheirOwnRow() {
+        when(cache.enabled()).thenReturn(List.of(digestReport(
+                "[^\\n]+\\nBudget: \\$\\d+ - \\$\\d{3,} USD\\n[^\\n]+",
+                column("apply", Source.LINK, "https://jobs\\.example/([a-z]+)", 1, Pick.FIRST, true, 0))));
+
+        List<Extraction> rows = extractor.extract(1L, 2L, digestWithLinks());
+
+        // one address per item: the second row must not answer with the link of the first
+        assertThat(rows).extracting(row -> row.values().getFirst().value()).containsExactly("bakery", "fleet");
+    }
+
+    @Test
+    void aRowPatternThatMatchesNothingLeavesNoRowBehind() {
+        when(cache.enabled()).thenReturn(List.of(digestReport(
+                "Budget: \\$\\d{4,}",
+                column("title", Source.BODY, "([^\\n]+)", 1, Pick.FIRST, true, 0))));
+
+        assertThat(extractor.extract(1L, 2L, digest())).isEmpty();
+    }
+
+    @Test
+    void aListIsSplitUpToACeiling() {
+        when(cache.enabled()).thenReturn(List.of(digestReport(
+                "Project \\d+",
+                column("title", Source.BODY, "(Project \\d+)", 1, Pick.FIRST, true, 0))));
+        StringBuilder many = new StringBuilder();
+        for (int i = 1; i <= 200; i++) {
+            many.append("Project ").append(i).append('\n');
+        }
+
+        assertThat(extractor.extract(1L, 2L, digest(many.toString()))).hasSize(64);
     }
 
     /** One report is enabled in these fixtures, so one message answers exactly one of them. */
@@ -187,6 +249,68 @@ class ReportExtractorTest {
                                       boolean required, int position) {
         return new ReportField(null, REPORT_ID, key, key, source, "List-Id", pattern, group, pick, ", ",
                 required, position);
+    }
+
+    /** A template of the other kind: one that reads a list out of a single mail. */
+    private static ReportDefinition digestReport(String rowPattern, ReportField... fields) {
+        return ReportDefinition.builder()
+                .id(REPORT_ID)
+                .code("freelance-projects")
+                .name("Freelance projects")
+                .enabled(true)
+                .priority(100)
+                .matchMode(MailRule.MatchMode.ALL)
+                .linkField("apply")
+                .linkBase("https://www.freelancer.com")
+                .rowPattern(rowPattern)
+                .conditions(List.of(new RuleCondition(null, REPORT_ID, Field.FROM_DOMAIN, Operator.EQUALS,
+                        "freelancer.example", true, false, 0)))
+                .fields(List.of(fields))
+                .createdAt(Instant.EPOCH)
+                .updatedAt(Instant.EPOCH)
+                .build();
+    }
+
+    /**
+     * The digest a freelance mailer really sends: three projects written one under the other, one of them
+     * cheaper than the template asks for.
+     */
+    private static MailContext digest() {
+        return digest("""
+                WordPress site for a bakery
+                Budget: $250 - $750 USD
+                Skills: Website Design, PHP
+                /projects/website-design/bakery.html
+
+                Data entry for a sheet
+                Budget: $6 - $16 USD
+                Skills: Data Entry
+                /projects/data-entry/sheet.html
+
+                Fleet dashboard
+                Budget: $16 - $135 USD/hr
+                Skills: System Development
+                /projects/system-development/fleet.html
+                """);
+    }
+
+    /** The same list with the addresses written out instead of left as paths. */
+    private static MailContext digestWithLinks() {
+        return digest("""
+                WordPress site for a bakery
+                Budget: $250 - $750 USD
+                Apply: https://jobs.example/bakery?ref=email
+
+                Fleet dashboard
+                Budget: $300 - $900 USD
+                Apply: https://jobs.example/fleet?ref=email
+                """);
+    }
+
+    private static MailContext digest(String body) {
+        return new MailContext("Freelancer digest for you", "notify@freelancer.example", "Freelancer",
+                "freelancer.example", List.of("me@cogitor.dev"), List.of(), Map.of(), null, Instant.EPOCH,
+                1200, List.of(), body, null);
     }
 
     /**

@@ -82,6 +82,8 @@
                                       th:text="${table.dateDescending} ? ' ▼' : ' ▲'"></span>
                     </a>
                 </th>
+                <th scope="col" th:if="${table.report.splits}" style="width: 56px"
+                    title="Which item of the message this row answers">Row</th>
                 <th scope="col">Subject</th>
                 <th scope="col" class="sortable" th:each="column : ${table.columns}">
                     <a th:href="@{${column.sortHref}}">
@@ -98,6 +100,8 @@
             <tr th:each="row : ${table.items}">
                 <td data-label="Received" class="small text-muted text-nowrap"
                     th:text="${row.row.receivedAt}">2026-01-01T00:00:00Z</td>
+                <td data-label="Row" th:if="${table.report.splits}" class="small text-muted"
+                    th:text="${row.row.rowNo + 1}">1</td>
                 <td data-label="Subject">
                     <a th:href="@{/messages/{id}(id=${row.row.messageId})}"
                        th:text="${row.row.subject == null ? '(no subject)' : row.row.subject}">Subject</a>
@@ -127,7 +131,7 @@
                 </td>
             </tr>
             <tr th:if="${table.empty()}">
-                <td th:colspan="${table.columns.size() + 3}" class="empty-state">
+                <td th:colspan="${table.columns.size() + (table.report.splits ? 4 : 3)}" class="empty-state">
                     This report has no rows yet. New messages answer themselves while they are processed;
                     messages that arrived earlier need the re-extract below, which reaches them through the
                     conditions of the template.
@@ -200,33 +204,40 @@
                 <div class="alert" th:classappend="${testResult.matched} ? 'alert-success' : 'alert-danger'"
                      th:text="${testResult.summary}">summary</div>
                 <p class="small mono text-muted" th:text="${testResult.definition}">FROM_DOMAIN IN_LIST …</p>
-                <div class="table-responsive" th:if="${not #lists.isEmpty(testResult.columns)}">
-                    <table class="table table-sm align-middle table-labeled">
-                        <thead>
-                        <tr>
-                            <th>Column</th>
-                            <th>Key</th>
-                            <th>Source</th>
-                            <th>Extracted</th>
-                            <th style="width: 110px">Result</th>
-                        </tr>
-                        </thead>
-                        <tbody>
-                        <tr th:each="answer : ${testResult.columns}">
-                            <td data-label="Column">
-                                <span th:text="${answer.label}">Position</span>
-                                <span class="badge warn" th:if="${answer.required}">req</span>
-                            </td>
-                            <td class="mono small" data-label="Key" th:text="${answer.fieldKey}">position</td>
-                            <td class="mono small" data-label="Source" th:text="${answer.source}">SUBJECT</td>
-                            <td class="mono small" data-label="Extracted" th:text="${answer.value} ?: '—'">Engineer</td>
-                            <td data-label="Result">
-                                <span class="badge ok" th:if="${answer.matched}">extracted</span>
-                                <span class="badge err" th:unless="${answer.matched}">not extracted</span>
-                            </td>
-                        </tr>
-                        </tbody>
-                    </table>
+                <p class="small text-muted" th:if="${table.report.splits and #lists.isEmpty(testResult.rows)}">
+                    The expression of this report matched no item of the message, so it has no row to show.
+                </p>
+                <div th:each="item : ${testResult.rows}" class="mt-3">
+                    <h3 class="h6" th:if="${table.report.splits}" th:text="'Row ' + ${item.rowNo + 1}">Row 1</h3>
+                    <div class="table-responsive" th:if="${not #lists.isEmpty(item.columns)}">
+                        <table class="table table-sm align-middle table-labeled">
+                            <thead>
+                            <tr>
+                                <th>Column</th>
+                                <th>Key</th>
+                                <th>Source</th>
+                                <th>Extracted</th>
+                                <th style="width: 110px">Result</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="answer : ${item.columns}">
+                                <td data-label="Column">
+                                    <span th:text="${answer.label}">Position</span>
+                                    <span class="badge warn" th:if="${answer.required}">req</span>
+                                </td>
+                                <td class="mono small" data-label="Key" th:text="${answer.fieldKey}">position</td>
+                                <td class="mono small" data-label="Source" th:text="${answer.source}">SUBJECT</td>
+                                <td class="mono small" data-label="Extracted"
+                                    th:text="${answer.value} ?: '—'">Engineer</td>
+                                <td data-label="Result">
+                                    <span class="badge ok" th:if="${answer.matched}">extracted</span>
+                                    <span class="badge err" th:unless="${answer.matched}">not extracted</span>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>

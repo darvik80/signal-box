@@ -3,7 +3,8 @@
 <mapper namespace="dev.cogitor.signal.repository.ReportRepository">
 
     <sql id="columns">
-        id, code, name, enabled, priority, match_mode, link_field, created_at, updated_at
+        id, code, name, enabled, priority, match_mode, link_field, link_base, row_pattern,
+        created_at, updated_at
     </sql>
 
     <select id="selectAll" resultType="dev.cogitor.signal.repository.ReportRepository$ReportProjection">
@@ -50,17 +51,18 @@
 
     <!-- RETURNING makes the write a query, which is what the mapper DTD only allows on a select element. -->
     <select id="insertReport" resultType="long">
-        INSERT INTO report_definition (code, name, enabled, priority, match_mode, link_field,
-                                       created_at, updated_at)
-        VALUES (#{code}, #{name}, #{enabled}, #{priority}, #{matchMode}, #{linkField},
-                #{createdAt}, #{updatedAt})
+        INSERT INTO report_definition (code, name, enabled, priority, match_mode, link_field, link_base,
+                                       row_pattern, created_at, updated_at)
+        VALUES (#{code}, #{name}, #{enabled}, #{priority}, #{matchMode}, #{linkField}, #{linkBase},
+                #{rowPattern}, #{createdAt}, #{updatedAt})
         RETURNING id
     </select>
 
     <update id="updateReport">
         UPDATE report_definition
         SET code = #{r.code}, name = #{r.name}, enabled = #{r.enabled}, priority = #{r.priority},
-            match_mode = #{r.matchMode}, link_field = #{r.linkField}, updated_at = #{now}
+            match_mode = #{r.matchMode}, link_field = #{r.linkField}, link_base = #{r.linkBase},
+            row_pattern = #{r.rowPattern}, updated_at = #{now}
         WHERE id = #{r.id}
     </update>
 

@@ -155,6 +155,8 @@ public interface ReportRepository {
                 .priority(projection.priority())
                 .matchMode(projection.matchMode())
                 .linkField(projection.linkField())
+                .linkBase(projection.linkBase())
+                .rowPattern(projection.rowPattern())
                 .conditions(conditions == null ? List.of() : List.copyOf(conditions))
                 .fields(fields == null ? List.of() : List.copyOf(fields))
                 .createdAt(projection.createdAt())
@@ -163,7 +165,7 @@ public interface ReportRepository {
     }
 
     public record ReportProjection(long id, String code, String name, boolean enabled, int priority,
-                                   MailRule.MatchMode matchMode, String linkField,
-                                   Instant createdAt, Instant updatedAt) {
+                                   MailRule.MatchMode matchMode, String linkField, String linkBase,
+                                   String rowPattern, Instant createdAt, Instant updatedAt) {
     }
 }

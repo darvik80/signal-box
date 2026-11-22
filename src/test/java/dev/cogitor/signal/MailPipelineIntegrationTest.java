@@ -589,7 +589,8 @@ class MailPipelineIntegrationTest {
 
         assertThat(launcher.launchPending("test").started()).isTrue();
 
-        List<MessageReportRepository.Value> answered = answers.valuesFor(reportId, List.of(alertId)).get(alertId);
+        List<MessageReportRepository.Value> answered = answers.valuesFor(reportId, List.of(alertId))
+                .get(new MessageReportRepository.RowKey(alertId, 0));
         assertThat(answered).hasSize(3);
         assertThat(answered).allSatisfy(value -> assertThat(value.matched()).isTrue());
         assertThat(answered).extracting(MessageReportRepository.Value::value)

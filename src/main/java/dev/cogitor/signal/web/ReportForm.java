@@ -28,6 +28,8 @@ public class ReportForm {
     private Integer priority = 100;
     private MailRule.MatchMode matchMode = MailRule.MatchMode.ALL;
     private String linkField;
+    private String linkBase;
+    private String rowPattern;
     private List<RuleForm.ConditionRow> conditions = new ArrayList<>(List.of(new RuleForm.ConditionRow()));
     private List<ColumnRow> fields = new ArrayList<>(List.of(new ColumnRow()));
 
@@ -44,6 +46,8 @@ public class ReportForm {
         form.priority = report.priority();
         form.matchMode = report.matchMode();
         form.linkField = report.linkField();
+        form.linkBase = report.linkBase();
+        form.rowPattern = report.rowPattern();
         form.conditions = new ArrayList<>();
         for (RuleCondition condition : report.conditions()) {
             RuleForm.ConditionRow row = new RuleForm.ConditionRow();

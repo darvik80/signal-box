@@ -3,20 +3,21 @@
 <mapper namespace="dev.cogitor.signal.repository.MessageReportRepository">
 
     <!--
-      Reprocessing a message must not accumulate answer sets, so the header is updated in place. The values
-      are deleted and written again by the repository wrapper, which is what keeps a renamed column from
-      leaving a ghost key behind.
+      Reprocessing a message must not accumulate answer sets, so the header is updated in place. A template that
+      splits a digest answers one header row per piece of it, and the number of that piece belongs in the key so
+      the second project of a mail does not overwrite the first. The values are deleted and written again by the
+      repository wrapper, which is what keeps a renamed column from leaving a ghost key behind.
     -->
     <insert id="putHeader">
-        INSERT INTO message_report (message_id, report_id, complete, extracted_at, job_execution_id)
-        VALUES (#{messageId}, #{reportId}, #{complete}, #{now}, #{executionId})
-        ON CONFLICT (message_id, report_id) DO UPDATE
+        INSERT INTO message_report (message_id, report_id, row_no, complete, extracted_at, job_execution_id)
+        VALUES (#{messageId}, #{reportId}, #{rowNo}, #{complete}, #{now}, #{executionId})
+        ON CONFLICT (message_id, report_id, row_no) DO UPDATE
         SET complete = #{complete}, extracted_at = #{now}, job_execution_id = #{executionId}
     </insert>
 
     <delete id="clearValues">
         DELETE FROM message_report_value
-        WHERE message_id = #{messageId} AND report_id = #{reportId}
+        WHERE message_id = #{messageId} AND report_id = #{reportId} AND row_no = #{rowNo}
     </delete>
 
     <!--
@@ -44,37 +45,53 @@
         </if>
     </delete>
 
+    <!--
+      The rows a shorter digest no longer answers. A mail that carried twenty projects and now carries three is
+      re-extracted into three, and everything above the last row kept is a leftover of the list as it was.
+    -->
+    <delete id="dropRowsAbove">
+        DELETE FROM message_report
+        WHERE message_id = #{messageId} AND report_id = #{reportId} AND row_no &gt; #{keepThrough}
+    </delete>
+
+    <delete id="dropRowValuesAbove">
+        DELETE FROM message_report_value
+        WHERE message_id = #{messageId} AND report_id = #{reportId} AND row_no &gt; #{keepThrough}
+    </delete>
+
     <insert id="addValue">
-        INSERT INTO message_report_value (message_id, report_id, field_key, value, matched, position)
-        VALUES (#{messageId}, #{reportId}, #{v.fieldKey}, #{v.value}, #{v.matched}, #{position})
+        INSERT INTO message_report_value (message_id, report_id, row_no, field_key, value, matched, position)
+        VALUES (#{messageId}, #{reportId}, #{rowNo}, #{v.fieldKey}, #{v.value}, #{v.matched}, #{position})
     </insert>
 
     <!--
-      One page of the table. The sorted column is read by a correlated lookup on field_key rather than by a
-      join, because the columns of a report are data: the statement cannot name them. The lookup always runs,
-      even when nothing is sorted on, so the result shape never changes.
+      One page of the table. The driver is the answer row, not the message, so a digest that was read as twenty
+      projects is twenty lines here. The sorted column is read by a correlated lookup on field_key rather than
+      by a join, because the columns of a report are data: the statement cannot name them. The lookup always
+      runs, even when nothing is sorted on, so the result shape never changes.
     -->
     <select id="selectRows" resultType="dev.cogitor.signal.repository.MessageReportRepository$RowView">
-        SELECT m.id AS message_id, m.received_at AS received_at, m.subject AS subject,
+        SELECT m.id AS message_id, r.row_no AS row_no, m.received_at AS received_at, m.subject AS subject,
                m.from_addr AS from_addr, r.complete AS complete, r.extracted_at AS extracted_at,
                (SELECT v.value FROM message_report_value v
-                WHERE v.message_id = m.id AND v.report_id = r.report_id AND v.field_key = #{sortFieldKey})
+                WHERE v.message_id = m.id AND v.report_id = r.report_id AND v.row_no = r.row_no
+                  AND v.field_key = #{sortFieldKey})
                    AS sort_value
         FROM message_report r
         JOIN mail_message m ON m.id = r.message_id
         <include refid="rowFilter"/>
         <choose>
             <when test="sortFieldKey != null and descending">
-                ORDER BY sort_value DESC, m.id DESC
+                ORDER BY sort_value DESC, m.id DESC, r.row_no
             </when>
             <when test="sortFieldKey != null">
-                ORDER BY sort_value ASC, m.id DESC
+                ORDER BY sort_value ASC, m.id DESC, r.row_no
             </when>
             <when test="descending">
-                ORDER BY m.received_at DESC, m.id DESC
+                ORDER BY m.received_at DESC, m.id DESC, r.row_no
             </when>
             <otherwise>
-                ORDER BY m.received_at ASC, m.id ASC
+                ORDER BY m.received_at ASC, m.id ASC, r.row_no
             </otherwise>
         </choose>
         LIMIT #{limit} OFFSET #{offset}
@@ -99,6 +116,7 @@
                      OR LOWER(m.from_addr) LIKE '%' || #{needle} || '%'
                      OR EXISTS (SELECT 1 FROM message_report_value v
                                 WHERE v.message_id = m.id AND v.report_id = r.report_id
+                                  AND v.row_no = r.row_no
                                   AND LOWER(v.value) LIKE '%' || #{needle} || '%'))
             </if>
         </where>
@@ -106,23 +124,24 @@
 
     <!-- The values of the page at once, grouped in Java, so a page costs two queries instead of 50. -->
     <select id="selectValues" resultType="dev.cogitor.signal.repository.MessageReportRepository$ValueRow">
-        SELECT message_id, field_key, value, matched
+        SELECT message_id, row_no, field_key, value, matched
         FROM message_report_value
         WHERE report_id = #{reportId}
           AND message_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-        ORDER BY message_id, position, field_key
+        ORDER BY message_id, row_no, position, field_key
     </select>
 
+    <!-- Existence rather than a join, because a splitting report answers a message several times. -->
     <select id="selectMessageIds" resultType="long">
         SELECT m.id
-        FROM message_report r
-        JOIN mail_message m ON m.id = r.message_id
-        WHERE r.report_id = #{reportId}
+        FROM mail_message m
+        WHERE EXISTS (SELECT 1 FROM message_report r WHERE r.report_id = #{reportId} AND r.message_id = m.id)
         ORDER BY m.received_at DESC, m.id DESC
         LIMIT #{limit}
     </select>
 
+    <!-- The counters count answer rows, which is what a reader of the report page is offered as "row(s)". -->
     <select id="selectStats" resultType="dev.cogitor.signal.repository.MessageReportRepository$Stat">
         SELECT report_id, COUNT(*) AS total,
                SUM(CASE WHEN complete = 0 THEN 1 ELSE 0 END) AS incomplete,

@@ -143,6 +143,8 @@ public class ReportTools implements McpToolProvider {
                 McpParam.integer("priority", false, "tool.param.priority"),
                 McpParam.choice("matchMode", false, "tool.param.matchMode", MailRule.MatchMode.class),
                 McpParam.string("linkField", false, "tool.param.linkField"),
+                McpParam.string("linkBase", false, "tool.param.linkBase"),
+                McpParam.string("rowPattern", false, "tool.param.rowPattern"),
                 McpParam.objects("conditions", creating, "tool.param.conditions",
                         McpParam.choice("field", true, "tool.param.field", RuleCondition.Field.class),
                         McpParam.choice("operator", true, "tool.param.operator", RuleCondition.Operator.class),
@@ -179,6 +181,12 @@ public class ReportTools implements McpToolProvider {
         form.setMatchMode(args.choice("matchMode", MailRule.MatchMode.class, form.getMatchMode()));
         if (creating || args.present("linkField")) {
             form.setLinkField(args.text("linkField", null));
+        }
+        if (creating || args.present("linkBase")) {
+            form.setLinkBase(args.text("linkBase", null));
+        }
+        if (creating || args.present("rowPattern")) {
+            form.setRowPattern(args.text("rowPattern", null));
         }
         List<Map<String, Object>> conditions = args.rows("conditions");
         if (!conditions.isEmpty()) {
@@ -248,6 +256,7 @@ public class ReportTools implements McpToolProvider {
             item.values().forEach((key, value) -> values.put(key, McpRows.truncate(value, limit)));
             Map<String, Object> line = new LinkedHashMap<>();
             line.put("messageId", row.messageId());
+            line.put("rowNo", row.rowNo());
             line.put("receivedAt", Times.write(row.receivedAt()));
             line.put("subject", row.subject());
             line.put("from", row.fromAddr());
