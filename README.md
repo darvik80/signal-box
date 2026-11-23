@@ -51,7 +51,8 @@ cleaned up by the nightly `storageAuditJob`.
 
 ## Requirements
 
-- JDK 27 (the Gradle toolchain is pinned to it)
+- JDK 27 (the Gradle toolchain is pinned to it), or JDK 25 for a native build — GraalVM ships its compiler for
+  its own LTS line only, and `-PnativeJava` is what names it
 - No external services, no Docker, no network access at runtime other than your mail servers
 
 ## Quick start
@@ -140,6 +141,23 @@ statement or tool call that needs it, which is why the statements sit next to th
 template is read as `${values[key]}` instead of `${values.get(key)}`. The same reasoning reaches into the
 statement files: a `<if test="keep != null">` reads a parameter out of the map MyBatis hands it, while
 `keep.size()` is a call on a JDK list the image was never told about.
+
+The container image is this binary. Its build stage is `gradle:<wrapper version>-jdk25-graal-<release>`, the
+Gradle image whose GraalVM carries the `native-image` compiler, and its runtime stage is the `<release>` of the
+same distribution: the executable is dynamically linked, so it has to meet the glibc it was linked against. The
+last stage then starts the binary once against a throwaway database and looks for the line that says the
+application came up, because nothing in the executable answers `--version` without booting Spring first. That
+single start is what proves both the linking and the closed world on the machine the container will run on, and
+it is also why a rotated certificate authority is a rebuild away: the TLS trust store is captured while the
+image is compiled, not read from the host at startup.
+
+### Running the suite inside the image
+
+`gradlew -PnativeJava=25 nativeTest` builds the same suite into a native test binary and runs it there, which is
+the only check that reaches the closed world of the test sources. It is not the gate of the container build: of
+its 84 red cases, 73 are `Could not initialize class org.mockito.Mockito` — a class loader that boots libraries
+by name has no place in an image — and the rest fall in the full-pipeline test. The gate is the JVM suite on the
+JDK the binary is compiled for, which runs clean.
 
 ## Configuration
 
