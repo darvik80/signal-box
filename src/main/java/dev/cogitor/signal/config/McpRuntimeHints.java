@@ -41,5 +41,11 @@ public class McpRuntimeHints implements RuntimeHintsRegistrar {
                 hints.reflection().registerTypeIfPresent(loader, type, MEMBERS);
             }
         }
+        // The wire also carries refusals, and a refusal is written reflectively like anything else: an
+        // unanswerable call is answered with an error object that holds the exception, whose stackTrace is an
+        // array of these. Unregistered, the transport dies inside its own report - the caller gets a bare
+        // HTTP 500 and the sentence that named the failure is lost with it, so the image cannot explain itself.
+        hints.reflection().registerType(StackTraceElement.class,
+                MemberCategory.INTROSPECT_PUBLIC_METHODS, MemberCategory.INVOKE_PUBLIC_METHODS);
     }
 }
