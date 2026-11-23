@@ -18,6 +18,18 @@ java {
     }
 }
 
+// Native Image defaults the instruction set to x86-64-v3 on every AMD64 host, whatever that host's CPU can do,
+// and a binary that needs it stops before main() on a machine without AVX2 — which is the deploy target here.
+// Pinning the baseline makes one artifact start everywhere; mail parsing has no hot loop that loses real time
+// to the missing vector instructions.
+graalvmNative {
+    binaries {
+        main {
+            buildArgs = ['-march=compatibility']
+        }
+    }
+}
+
 repositories {
     mavenCentral()
 }
