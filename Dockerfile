@@ -7,6 +7,11 @@ ARG nativeJava=25
 
 FROM gradle:9.8.2-jdk${nativeJava}-graal-noble AS build
 
+# An ARG above FROM only reaches the FROM lines, so the stage names it again before the shell reads it. Left
+# out, -PnativeJava arrives at Gradle empty, Groovy's default kicks in, and the build asks for the 27 toolchain
+# that no image in here has.
+ARG nativeJava=25
+
 WORKDIR /workspace
 
 # COPY lands as root while this image runs as the "gradle" user, which has to write build/.
@@ -29,9 +34,11 @@ COPY --from=build /workspace/build/native/nativeCompile/signal /app/signal
 # Nothing in the binary answers a flag before Spring starts, so the only cheap proof that this distribution
 # still carries what the image was linked against is to start it once - here, on a throwaway database, so a
 # missing library or a missing hint fails the build instead of the next restart. The timeout is the end of the
-# test, not a failure of it: the process is expected to still be running when it is killed.
+# test, not a failure of it: the process is expected to still be running when it is killed. The password is
+# named because a start without one generates it, and a generated credential has no business in a build log.
 RUN SIGNALBOX_DB=/tmp/signal-box.db SIGNALBOX_STORAGE=/tmp/mail \
-        timeout --signal=KILL 60 /app/signal > /tmp/boot.log 2>&1 || true; \
+        timeout --signal=KILL 60 /app/signal --signalbox.security.admin-password=build-time-placeholder \
+        > /tmp/boot.log 2>&1 || true; \
     if grep -q "Started SignalBoxApplication" /tmp/boot.log; then \
         rm --recursive --force /tmp/boot.log /tmp/signal-box.db /tmp/mail; \
     else \
