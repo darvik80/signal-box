@@ -26,8 +26,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -56,9 +59,10 @@ class DetectorPipelineProcessorTest {
         when(emlStore.read(any())).thenReturn(new byte[] {1, 2, 3});
         // the detectors under test never look at the message, so the parse step is irrelevant here
         when(contextFactory.create(any(), any())).thenReturn((MailContext) null);
-        when(reports.extract(anyLong(), anyLong(), any())).thenReturn(List.of());
+        when(reports.extract(anyLong(), anyLong(), any(), anyList())).thenReturn(List.of());
         when(folderCache.snapshot()).thenReturn(new FolderCache.Snapshot(
                 Map.of(UNCLASSIFIED, "Unclassified", FREELANCE, "Freelance", INVOICES, "Invoices"),
+                Map.of(UNCLASSIFIED, "unclassified", FREELANCE, "freelance", INVOICES, "invoices"),
                 UNCLASSIFIED));
     }
 
@@ -93,6 +97,21 @@ class DetectorPipelineProcessorTest {
         assertThat(processed.assignments()).extracting(Assignment::folderId)
                 .containsExactlyInAnyOrder(INVOICES, FREELANCE);
         assertThat(processed.summary()).contains("Invoices (RULE:1)").contains("Freelance (DETECTOR:domain)");
+    }
+
+    /**
+     * The templates are answered after the pipeline has filed the message, so a template scoped to a folder is
+     * handed the codes of this run instead of reading the body to work out whether the message is its business.
+     */
+    @Test
+    void handsTheFoldersOfThisRunToTheReportTemplates() {
+        when(registry.pipeline()).thenReturn(List.of(
+                stage("first", 10, false, new Detection(INVOICES, "RULE:1", "invoice", 1.0)),
+                stage("second", 20, false, new Detection(FREELANCE, "DETECTOR:domain", "freelancer.com", 0.6))));
+
+        processor.process(message());
+
+        verify(reports).extract(eq(5L), eq(JOB_ID), any(), eq(List.of("invoices", "freelance")));
     }
 
     @Test
@@ -154,7 +173,7 @@ class DetectorPipelineProcessorTest {
 
     @Test
     void aMissingFallbackFolderFailsTheMessage() {
-        when(folderCache.snapshot()).thenReturn(new FolderCache.Snapshot(Map.of(), null));
+        when(folderCache.snapshot()).thenReturn(new FolderCache.Snapshot(Map.of(), Map.of(), null));
         when(registry.pipeline()).thenReturn(List.of());
 
         assertThatThrownBy(() -> processor.process(message())).isInstanceOf(MailProcessingException.class);

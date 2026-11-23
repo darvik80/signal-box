@@ -15,6 +15,7 @@ import org.springframework.boot.web.servlet.ServletRegistrationBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.core.env.Environment;
 
 /**
@@ -30,6 +31,7 @@ import org.springframework.core.env.Environment;
  * tokens can still be inspected and revoked.
  */
 @Configuration(proxyBeanMethods = false)
+@ImportRuntimeHints(McpRuntimeHints.class)
 @ConditionalOnProperty(prefix = "signalbox.mcp", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class McpConfig {
 

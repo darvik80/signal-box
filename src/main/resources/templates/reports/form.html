@@ -143,6 +143,11 @@
             <div class="mt-2">
                 <button type="button" class="btn btn-outline-secondary btn-sm" data-add-condition>Add condition</button>
             </div>
+            <div class="form-text">
+                <span class="mono">FOLDER</span> takes the code of a virtual folder and matches the message only if
+                the run filed it there, so a report reads just the pile a rule made instead of running its
+                expression over every message of the same sender.
+            </div>
 
             <hr>
 
@@ -202,7 +207,7 @@
                             <select class="form-select form-select-sm" aria-label="Source"
                                     th:field="*{fields[__${stat.index}__].source}">
                                 <option th:each="source : ${sources}" th:value="${source}"
-                                        th:text="${sourceLabels.get(source.name())}">SUBJECT</option>
+                                        th:text="${sourceLabels[source.name()]}">SUBJECT</option>
                             </select>
                         </td>
                         <td data-label="Header">
@@ -305,7 +310,7 @@
             <td data-label="Source">
                 <select class="form-select form-select-sm" name="fields[__INDEX__].source" aria-label="Source">
                     <option th:each="source : ${sources}" th:value="${source}"
-                            th:text="${sourceLabels.get(source.name())}">SUBJECT</option>
+                            th:text="${sourceLabels[source.name()]}">SUBJECT</option>
                 </select>
             </td>
             <td data-label="Header">

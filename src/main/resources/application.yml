@@ -25,8 +25,8 @@ spring:
     cache: false
 
 mybatis:
-  # Every statement lives in a mapper XML; the repository interfaces contain no SQL text.
-  mapper-locations: classpath:mybatis/*.xml
+  # Statements are the XML file of the same name beside each repository interface, which MyBatis finds by that
+  # name; no location list to keep in step with the mappers, and nothing that has to be searched at runtime.
   configuration:
     # Columns are snake_case while domain record components are camelCase.
     map-underscore-to-camel-case: true

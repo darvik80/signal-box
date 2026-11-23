@@ -15,8 +15,8 @@ import java.util.Map;
 
 /**
  * The answers a report got from the archive: one header row per answer a message gives - which is one per row
- * of a template that splits a digest - and one row per column that was asked about it. Statements live in
- * {@code mybatis/MessageReportRepository.xml}.
+ * of a template that splits a digest - and one row per column that was asked about it. Statements live in the
+ * XML file of the same name.
  *
  * <p>Values are key-value rows rather than one document per message, because the point of extracting during
  * the batch run is that a column can then be sorted, filtered and exported without reading any EML again. That
@@ -43,7 +43,11 @@ public interface MessageReportRepository {
      * therefore cut off from above before the new answers are written.
      */
     default void persist(long messageId, List<Extraction> extractions) {
-        List<Long> kept = extractions.stream().map(Extraction::reportId).toList();
+        // The guard of the two delete statements reads the list itself, and an image can only evaluate what it
+        // was told about: a call of size() on a JDK list is reflective. Absence says the same thing as an empty
+        // list, so the decision is made here and the statement is handed one or the other.
+        List<Long> kept = extractions.isEmpty() ? null
+                : extractions.stream().map(Extraction::reportId).toList();
         dropOther(messageId, kept);
         dropOtherValues(messageId, kept);
         Map<Long, Integer> highest = new LinkedHashMap<>();
@@ -76,6 +80,7 @@ public interface MessageReportRepository {
                    @Param("rowNo") int rowNo, @Param("complete") boolean complete, @Param("now") Instant now,
                    @Param("executionId") long jobExecutionId);
 
+    // Both take an absent list rather than an empty one: the guard of the delete can only read presence.
     void dropOther(@Param("messageId") long messageId, @Param("keep") List<Long> keptReportIds);
 
     void dropOtherValues(@Param("messageId") long messageId, @Param("keep") List<Long> keptReportIds);

@@ -31,6 +31,10 @@ import java.util.regex.PatternSyntaxException;
  * without leaving a half-filled row behind. What a message holds once, its subject and its sender, is read
  * from the message; everything else of such a report is read from the row.
  *
+ * <p>Which messages a template is asked of is the business of its predicates, and {@code FOLDER} answers that
+ * from the folder the run just filed the message into. A template scoped that way spends its expression on the
+ * messages that already belong to it, which is the difference between reading a digest and reading the archive.
+ *
  * <p>A column is always answered, even when nothing was found: {@code matched = false} is the difference
  * between "this template no longer fits the sender" and "the field is empty", and the report says so instead
  * of showing a blank cell. Patterns are compiled once and cached the way rule regexes are, and a pattern that
@@ -59,7 +63,8 @@ public class ReportExtractor {
     private final RuleConditionEvaluator evaluator;
     private final Map<String, Pattern> patternCache = new ConcurrentHashMap<>();
 
-    public List<Extraction> extract(long messageId, long jobExecutionId, MailContext context) {
+    public List<Extraction> extract(long messageId, long jobExecutionId, MailContext context,
+                                    List<String> folderCodes) {
         List<ReportDefinition> reports = cache.enabled();
         if (reports.isEmpty()) {
             return List.of();
@@ -71,7 +76,7 @@ public class ReportExtractor {
                 : List.of();
         List<Extraction> answers = new ArrayList<>();
         for (ReportDefinition report : reports) {
-            if (!evaluator.matches(report.matchMode(), report.conditions(), context)) {
+            if (!evaluator.matches(report.matchMode(), report.conditions(), context, folderCodes)) {
                 continue;
             }
             keepRows(answers, messageId, jobExecutionId, report, context, links);

@@ -15,8 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Report templates: a header row, its predicates and its columns. Statements live in
- * {@code mybatis/ReportRepository.xml}.
+ * Report templates: a header row, its predicates and its columns. Statements live in the XML file of the same name.
  *
  * <p>Predicates are the same {@link RuleCondition} records the Rules page edits, which is what lets a report
  * scope itself to a message set with the language folders are built in and share one evaluator. Read that way

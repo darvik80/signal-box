@@ -108,6 +108,39 @@ purpose: kept, it would restyle the application rather than the letter.
 The jar is compiled for the JDK 27 toolchain, so the JVM that runs it must be 27 as well — Gradle
 provisions 27 for the build, but a plain `java -jar` uses whatever is on `PATH`.
 
+### Build a native image
+
+The application also ships as a native executable: it starts in about a tenth of a second and needs no JVM on
+the machine it runs on.
+
+```powershell
+# Windows PowerShell; GRAALVM_HOME points at a GraalVM for JDK 25, the current LTS line of GraalVM's own
+$env:GRAALVM_HOME = 'C:\path\to\graalvm-community-jdk25'
+.\gradlew.bat -PnativeJava=25 `
+  "-Porg.gradle.java.installations.paths=$env:GRAALVM_HOME" nativeCompile
+.\build\native\nativeCompile\signal.exe
+```
+
+```bash
+export GRAALVM_HOME=/path/to/graalvm-community-jdk25
+./gradlew -PnativeJava=25 "-Porg.gradle.java.installations.paths=$GRAALVM_HOME" nativeCompile
+./build/native/nativeCompile/signal
+```
+
+`-PnativeJava=25` is what pins the class files to the JDK the image builder reads: a bytecode version newer
+than the GraalVM in use is a hard error, and GraalVM skips the non-LTS releases 26, 27 and 28, so a plain
+`nativeCompile` on the default 27 toolchain cannot work.
+
+A closed world reads what it was told about at build time, so the parts of the application that are reached by
+name rather than by code declare themselves: `DataLayerRuntimeHints` walks the mapper interfaces and the types
+their signatures name, `TemplateRuntimeHints` names every class a page can address and the expression objects
+of the template engine, `McpRuntimeHints` the message records of the protocol and `BatchRuntimeHints` the step
+context an expression of a scoped bean walks. An image built without one of them fails at the first page,
+statement or tool call that needs it, which is why the statements sit next to their interface and a map in a
+template is read as `${values[key]}` instead of `${values.get(key)}`. The same reasoning reaches into the
+statement files: a `<if test="keep != null">` reads a parameter out of the map MyBatis hands it, while
+`keep.size()` is a call on a JDK list the image was never told about.
+
 ## Configuration
 
 Everything has a working default except the master key and the admin password. Environment variables
@@ -178,11 +211,16 @@ folder, `stop_on_match`, and any number of conditions.
 | `FROM`, `FROM_DOMAIN`, `TO`, `CC`, `SUBJECT`, `LIST_ID`, `BODY_TEXT`, `BODY_HTML`, `ATTACHMENT_NAME`, `ATTACHMENT_TYPE`, `ANY_HEADER` | `EQUALS`, `CONTAINS`, `STARTS_WITH`, `ENDS_WITH`, `REGEX`, `IN_LIST` |
 | `SIZE`, `ATTACHMENT_COUNT` | `GT`, `LT` (plus the text operators) |
 | `HAS_HTML` | `EQUALS` (`true`/`false`) |
+| `FOLDER` (report conditions only) | `EQUALS`, `CONTAINS`, `REGEX`, `IN_LIST` over folder codes |
 
 `ANY_HEADER` takes `Header-Name: pattern` as its value. `BODY_TEXT` reads the plain part, falling back to
 markup with its tags stripped; `BODY_HTML` reads the HTML part exactly as it is sent, so a phrase a mailer
 only ever writes into the markup is still found. Regexes are compiled once and cached; an
 invalid pattern is rejected when the rule is saved.
+
+`FOLDER` is the one predicate that does not read the message: it reads the codes of the virtual folders the
+message was filed into. A rule cannot use it - it would ask about the assignment it is about to make - so the
+rules page leaves it out of its dropdown and `RuleService` rejects it on save.
 
 ## Reports
 
@@ -190,6 +228,12 @@ A report is a template of questions rather than a saved query: its **conditions*
 about, its **columns** decide what is extracted from them. The condition language is the one of the rules page -
 same fields, same operators, one evaluator - so a report scopes itself to messages exactly the way a folder rule
 would.
+
+The cheapest scope is the folder itself: a template that answers `FOLDER linkedin-easy-apply` asks the archive
+what the rules have already decided, instead of running its expression over every mail of the same sender to
+work out whether the mail is its business. This works because the pipeline files the message before it asks the
+templates of the same pass; `reports_reextract` folds the same predicate into its candidate query, so replaying
+a template walks the members of the folder rather than the archive.
 
 Extraction runs inside `processMailJob`, in the same pass that files the message, and the values are written to
 `message_report_value`. That is the whole point: the table on `/reports/{id}` reads stored rows, so a column is
@@ -340,7 +384,7 @@ is a servlet of its own that MockMvc never reaches.
 src/main/java/dev/cogitor/signal
 ├── config        AppProperties, SecurityConfig, DotEnvInitializer, BatchConfig, IntegrationConfig
 ├── domain        records: MailAccount, MailMessage, VirtualFolder, MailRule, ReportDefinition, Detection…
-├── repository    MyBatis mapper interfaces, statements in resources/mybatis
+├── repository    MyBatis mapper interfaces, statements in the XML file of the same name beside them
 ├── mail          PasswordCipher, MailReceiverFactory, MailFlowRegistrar, MailIngestService, EmlStore
 ├── detect        MailDetector, DetectorRegistry, RuleDetector, RuleConditionEvaluator, ReportExtractor,
 │                 ReportCache, detectors/

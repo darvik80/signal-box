@@ -19,6 +19,10 @@ import java.util.regex.PatternSyntaxException;
  * <p>Regex operands are compiled once and cached. Input is bounded ({@code max-body-chars} and the
  * header set is small), but a pathological pattern can still be slow — rules are user-authored, so
  * keep {@code REGEX} for well-understood patterns.
+ *
+ * <p>{@code FOLDER} is answered from the folder codes a caller hands over rather than from the message, so
+ * every entry point comes in two shapes: with the folders the caller knows and without them. A caller that
+ * knows none - a rule, a detector - gets an empty list, which {@code FOLDER} never matches positively.
  */
 @Slf4j
 @Component
@@ -27,7 +31,7 @@ public class RuleConditionEvaluator {
     private final Map<String, Pattern> regexCache = new ConcurrentHashMap<>();
 
     public boolean matches(MailRule rule, MailContext context) {
-        return matches(rule.matchMode(), rule.conditions(), context);
+        return matches(rule.matchMode(), rule.conditions(), context, List.of());
     }
 
     /**
@@ -36,12 +40,21 @@ public class RuleConditionEvaluator {
      * without predicates would claim the whole archive.
      */
     public boolean matches(MailRule.MatchMode matchMode, List<RuleCondition> conditions, MailContext context) {
+        return matches(matchMode, conditions, context, List.of());
+    }
+
+    /**
+     * @param folders the codes of the virtual folders the message was filed into, for the {@code FOLDER}
+     *                predicate; empty where the folders are not known yet
+     */
+    public boolean matches(MailRule.MatchMode matchMode, List<RuleCondition> conditions, MailContext context,
+                           List<String> folders) {
         if (conditions == null || conditions.isEmpty()) {
             return false;
         }
         boolean all = matchMode == MailRule.MatchMode.ALL;
         for (RuleCondition condition : conditions) {
-            if (!matches(condition, context)) {
+            if (!matches(condition, context, folders)) {
                 if (all) {
                     return false;
                 }
@@ -53,14 +66,18 @@ public class RuleConditionEvaluator {
     }
 
     public boolean matches(RuleCondition condition, MailContext context) {
-        return condition.negate() != positive(condition, context);
+        return matches(condition, context, List.of());
+    }
+
+    public boolean matches(RuleCondition condition, MailContext context, List<String> folders) {
+        return condition.negate() != positive(condition, context, folders);
     }
 
     /**
      * The predicate without its inversion. An absent field is never a positive match, so a negated
      * condition turns "no such header" into a match - that is the documented intent.
      */
-    private boolean positive(RuleCondition condition, MailContext context) {
+    private boolean positive(RuleCondition condition, MailContext context, List<String> folders) {
         String operand = condition.value() == null ? "" : condition.value();
         switch (condition.field()) {
             case SIZE -> {
@@ -76,6 +93,9 @@ public class RuleConditionEvaluator {
             }
             case ANY_HEADER -> {
                 return matchAnyHeader(operand, condition, context);
+            }
+            case FOLDER -> {
+                return anyMatch(folders, operand, condition);
             }
             default -> {
                 // fall through to the value list below
@@ -96,7 +116,7 @@ public class RuleConditionEvaluator {
             case ATTACHMENT_TYPE -> context.attachmentTypes();
             case BODY_TEXT -> listOf(context.searchableText());
             case BODY_HTML -> listOf(context.htmlText());
-            case SIZE, ATTACHMENT_COUNT, HAS_HTML, ANY_HEADER -> List.of();
+            case SIZE, ATTACHMENT_COUNT, HAS_HTML, ANY_HEADER, FOLDER -> List.of();
         };
     }
 

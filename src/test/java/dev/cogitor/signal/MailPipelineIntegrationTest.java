@@ -113,7 +113,7 @@ class MailPipelineIntegrationTest {
             </body></html>
             """;
 
-    private static final GreenMail GREEN_MAIL = startGreenMail();
+    private static GreenMail GREEN_MAIL;
 
     @Autowired
     private AccountRepository accounts;
@@ -162,6 +162,10 @@ class MailPipelineIntegrationTest {
 
     @BeforeAll
     static void seedMailbox() {
+        // Started here rather than in the field initializer: GreenMail's acceptor threads are not daemon ones,
+        // so a server that outlives a phase which only loads this class keeps that phase's JVM from exiting,
+        // and the AOT processing of the test sources is a phase that only loads it.
+        GREEN_MAIL = startGreenMail();
         GREEN_MAIL.setUser(ADDRESS, LOGIN, PASSWORD);
     }
 

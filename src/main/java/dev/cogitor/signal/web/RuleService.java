@@ -174,6 +174,11 @@ public class RuleService {
                 errors.put("conditions", MessageRef.of("field.rule.conditionUnknown", position));
                 continue;
             }
+            if (field == RuleCondition.Field.FOLDER) {
+                // a rule is what files the message, so it cannot ask which folder it was filed into
+                errors.put("conditions", MessageRef.of("field.rule.conditionFolder", position));
+                continue;
+            }
             String value = row.getValue() == null ? "" : row.getValue().trim();
             if (field != RuleCondition.Field.HAS_HTML && value.isEmpty()) {
                 errors.put("conditions", MessageRef.of("field.rule.conditionValue", position));

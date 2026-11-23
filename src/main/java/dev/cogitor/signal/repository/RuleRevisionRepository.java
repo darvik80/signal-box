@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Append-only history of rule edits. Statements live in {@code mybatis/RuleRevisionRepository.xml}.
+ * Append-only history of rule edits. Statements live in the XML file of the same name.
  *
  * <p>Revisions outlive the rule they describe: {@code rule_id} carries no foreign key on purpose, so deleting
  * a rule keeps the explanation of the folder assignments it made.

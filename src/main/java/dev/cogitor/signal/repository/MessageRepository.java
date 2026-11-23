@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Metadata of ingested messages. Statements live in {@code mybatis/MessageRepository.xml}.
+ * Metadata of ingested messages. Statements live in the XML file of the same name.
  *
  * <p>Methods whose SQL needs a wall-clock stamp, or whose result shape is a Java aggregate rather than a
  * row, are {@code default} wrappers over a scalar-parameter statement. That keeps {@code Instant.now()}

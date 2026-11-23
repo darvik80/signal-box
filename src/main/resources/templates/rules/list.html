@@ -46,7 +46,7 @@
                         <span th:text="${condition.value}">value</span>
                     </div>
                 </td>
-                <td class="small" data-label="Target folder" th:text="${folderNames.get(rule.targetFolderId)}">folder</td>
+                <td class="small" data-label="Target folder" th:text="${folderNames[rule.targetFolderId]}">folder</td>
                 <td data-label="Actions">
                     <div class="d-flex flex-wrap gap-2">
                         <a class="btn btn-outline-secondary btn-sm" th:href="@{/rules/{id}/edit(id=${rule.id})}">Edit</a>

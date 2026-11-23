@@ -2,6 +2,7 @@ plugins {
     id 'java'
     id 'org.springframework.boot' version '4.1.2'
     id 'io.spring.dependency-management' version '1.1.7'
+    id 'org.graalvm.buildtools.native' version '1.1.19'
 }
 
 group = 'dev.cogitor'
@@ -10,7 +11,10 @@ description = 'signal-box'
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(27)
+        // Native Image ships for GraalVM's own LTS line (JDK 25 today; 26, 27 and 28 are skipped), and a
+        // class file the image builder cannot read is a hard error, so an image build names the GraalVM
+        // release it compiles with: ./gradlew -PnativeJava=25 nativeCompile.
+        languageVersion = JavaLanguageVersion.of((findProperty('nativeJava') ?: '27') as int)
     }
 }
 

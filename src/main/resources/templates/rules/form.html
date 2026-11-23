@@ -214,7 +214,7 @@
                             <span th:text="${revision.matchMode}">ALL</span>
                             <span th:text="${revision.definition}">SUBJECT CONTAINS invoice</span>
                         </td>
-                        <td class="small" data-label="Folder" th:text="${folderNames.get(revision.targetFolderId)} ?: '—'">Folder</td>
+                        <td class="small" data-label="Folder" th:text="${folderNames[revision.targetFolderId]} ?: '—'">Folder</td>
                         <td class="small" data-label="Stop" th:text="${revision.stopOnMatch} ? 'yes' : 'no'">no</td>
                         <td data-label="State">
                             <span class="badge ok" th:if="${revision.enabled}">on</span>

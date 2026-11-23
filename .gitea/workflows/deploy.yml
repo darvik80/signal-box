@@ -3,7 +3,6 @@ name: Deploy signal-box
 on:
   push:
     branches:
-      - main
       - master
   workflow_dispatch:
 

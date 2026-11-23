@@ -1,6 +1,7 @@
 package dev.cogitor.signal.batch;
 
 import dev.cogitor.signal.config.AppProperties;
+import dev.cogitor.signal.config.BatchRuntimeHints;
 import dev.cogitor.signal.detect.DetectorRegistry;
 import dev.cogitor.signal.detect.FolderCache;
 import dev.cogitor.signal.detect.MailContextFactory;
@@ -22,6 +23,7 @@ import org.springframework.batch.core.step.builder.StepBuilder;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.batch.core.configuration.annotation.StepScope;
 
 /**
@@ -29,6 +31,7 @@ import org.springframework.batch.core.configuration.annotation.StepScope;
  * resulting folders. Faults are skipped and reported per message instead of failing the job.
  */
 @Configuration(proxyBeanMethods = false)
+@ImportRuntimeHints(BatchRuntimeHints.class)
 public class ProcessMailJobConfig {
 
     public static final String JOB_NAME = "processMailJob";

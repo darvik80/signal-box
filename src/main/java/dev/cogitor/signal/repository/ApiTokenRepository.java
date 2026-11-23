@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Bearer tokens of the MCP endpoint. Statements live in {@code mybatis/ApiTokenRepository.xml}; the secret
+ * Bearer tokens of the MCP endpoint. Statements live in the XML file of the same name; the secret
  * itself is never stored, only its SHA-256 fingerprint, which is what {@link #findByHash} looks up.
  */
 @Mapper

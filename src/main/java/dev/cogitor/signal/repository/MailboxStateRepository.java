@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Incremental fetch markers per account folder. Statements live in {@code mybatis/MailboxStateRepository.xml}.
+ * Incremental fetch markers per account folder. Statements live in the XML file of the same name.
  */
 @Mapper
 public interface MailboxStateRepository {

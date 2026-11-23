@@ -208,6 +208,38 @@ class RuleConditionEvaluatorTest {
         assertThat(evaluator.matches(all, context())).isFalse();
     }
 
+    /**
+     * The one predicate that does not read the message: it reads the folder codes the caller says the message
+     * was filed into. A caller that knows none - a rule, a detector - has nothing for it to match.
+     */
+    @Test
+    void folderReadsTheCodesTheCallerHandsOver() {
+        List<String> filed = List.of("linkedin-easy-apply", "unclassified");
+
+        assertThat(evaluator.matches(folder(Operator.EQUALS, "linkedin-easy-apply", false), context(), filed))
+                .isTrue();
+        assertThat(evaluator.matches(folder(Operator.IN_LIST, "invoices, linkedin-others", false), context(), filed))
+                .isFalse();
+        assertThat(evaluator.matches(folder(Operator.IN_LIST, "invoices, unclassified", false), context(), filed))
+                .isTrue();
+        assertThat(evaluator.matches(folder(Operator.EQUALS, "freelance", false), context(), filed)).isFalse();
+        assertThat(evaluator.matches(folder(Operator.EQUALS, "linkedin-easy-apply", false), context())).isFalse();
+    }
+
+    @Test
+    void anInvertedFolderConditionMatchesAMessageFiledElsewhere() {
+        RuleCondition notFreelance = new RuleCondition(null, 1L, Field.FOLDER, Operator.EQUALS, "freelance",
+                false, true, 0);
+
+        assertThat(evaluator.matches(notFreelance, context(), List.of("linkedin-easy-apply"))).isTrue();
+        assertThat(evaluator.matches(folder(Operator.EQUALS, "freelance", false), context(),
+                List.of("linkedin-easy-apply"))).isFalse();
+    }
+
+    private static RuleCondition folder(Operator operator, String value, boolean caseSensitive) {
+        return new RuleCondition(null, 1L, Field.FOLDER, operator, value, caseSensitive, false, 0);
+    }
+
     private static RuleCondition condition(Case testCase) {
         return condition(testCase, false);
     }

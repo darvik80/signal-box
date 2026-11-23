@@ -29,7 +29,7 @@
         DELETE FROM message_report
         WHERE message_id = #{messageId}
           AND report_id IN (SELECT id FROM report_definition WHERE enabled = 1)
-        <if test="keep.size() &gt; 0">
+        <if test="keep != null">
             AND report_id NOT IN
             <foreach collection="keep" item="id" open="(" separator="," close=")">#{id}</foreach>
         </if>
@@ -39,7 +39,7 @@
         DELETE FROM message_report_value
         WHERE message_id = #{messageId}
           AND report_id IN (SELECT id FROM report_definition WHERE enabled = 1)
-        <if test="keep.size() &gt; 0">
+        <if test="keep != null">
             AND report_id NOT IN
             <foreach collection="keep" item="id" open="(" separator="," close=")">#{id}</foreach>
         </if>

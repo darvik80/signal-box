@@ -67,7 +67,7 @@ class ReportExtractorTest {
 
         MailContext other = message("Invoice 4711", "billing@billing.example", null, null);
 
-        assertThat(extractor.extract(1L, 2L, other)).isEmpty();
+        assertThat(extract(other)).isEmpty();
     }
 
     @Test
@@ -104,7 +104,7 @@ class ReportExtractorTest {
         when(cache.enabled()).thenReturn(List.of(linkedInReport(
                 column("salary", Source.BODY, "(\\d+\\s*EUR)", 1, Pick.FIRST, false, 0))));
 
-        assertThat(extractor.extract(1L, 2L, linkedIn()).getFirst().complete()).isTrue();
+        assertThat(extract(linkedIn()).getFirst().complete()).isTrue();
     }
 
     @Test
@@ -176,7 +176,7 @@ class ReportExtractorTest {
                 column("apply", Source.BODY, "(/projects/\\S+)", 1, Pick.FIRST, true, 2),
                 column("seen", Source.SUBJECT, "digest for (.+)", 1, Pick.FIRST, false, 3))));
 
-        List<Extraction> rows = extractor.extract(1L, 2L, digest());
+        List<Extraction> rows = extract(digest());
 
         // the mail carries three projects, the expression names two of them, and the cheap one never arrives
         assertThat(rows).extracting(Extraction::rowNo).containsExactly(0, 1);
@@ -196,7 +196,7 @@ class ReportExtractorTest {
                 column("title", Source.BODY, "([^\\n]+)", 1, Pick.FIRST, true, 0),
                 column("budget", Source.BODY, "Budget: ([^\\n]+)", 1, Pick.FIRST, true, 1))));
 
-        List<Extraction> rows = extractor.extract(1L, 2L, digest("""
+        List<Extraction> rows = extract(digest("""
                 Fleet dashboard
                 Budget: $300 - $900 USD
                 Skills: System Development
@@ -222,7 +222,7 @@ class ReportExtractorTest {
                 "[^\\n]+\\nBudget: \\$\\d+ - \\$\\d{3,} USD\\n[^\\n]+",
                 column("apply", Source.LINK, "https://jobs\\.example/([a-z]+)", 1, Pick.FIRST, true, 0))));
 
-        List<Extraction> rows = extractor.extract(1L, 2L, digestWithLinks());
+        List<Extraction> rows = extract(digestWithLinks());
 
         // one address per item: the second row must not answer with the link of the first
         assertThat(rows).extracting(row -> row.values().getFirst().value()).containsExactly("bakery", "fleet");
@@ -234,7 +234,7 @@ class ReportExtractorTest {
                 "Budget: \\$\\d{4,}",
                 column("title", Source.BODY, "([^\\n]+)", 1, Pick.FIRST, true, 0))));
 
-        assertThat(extractor.extract(1L, 2L, digest())).isEmpty();
+        assertThat(extract(digest())).isEmpty();
     }
 
     @Test
@@ -247,12 +247,36 @@ class ReportExtractorTest {
             many.append("Project ").append(i).append('\n');
         }
 
-        assertThat(extractor.extract(1L, 2L, digest(many.toString()))).hasSize(64);
+        assertThat(extract(digest(many.toString()))).hasSize(64);
+    }
+
+    /**
+     * The point of scoping a template to a folder: the expensive expression is asked of the messages the rule
+     * already picked out, and a mail that landed elsewhere answers nothing at all.
+     */
+    @Test
+    void aTemplateScopedToAFolderAnswersOnlyTheMessagesFiledThere() {
+        when(cache.enabled()).thenReturn(List.of(folderReport(
+                column("position", Source.SUBJECT, "New job: (.+) at", 1, Pick.FIRST, true, 0))));
+
+        assertThat(extract(linkedIn(), List.of("linkedin-easy-apply"))).singleElement()
+                .satisfies(row -> assertThat(row.complete()).isTrue());
+        assertThat(extract(linkedIn(), List.of("linkedin-others"))).isEmpty();
+        assertThat(extract(linkedIn(), List.of())).isEmpty();
     }
 
     /** One report is enabled in these fixtures, so one message answers exactly one of them. */
+    private List<Extraction> extract(MailContext context) {
+        return extractor.extract(1L, 2L, context, List.of());
+    }
+
+    /** The same with the folders the run filed the message into, which is what {@code FOLDER} reads. */
+    private List<Extraction> extract(MailContext context, List<String> folderCodes) {
+        return extractor.extract(1L, 2L, context, folderCodes);
+    }
+
     private Extraction answered(MailContext context) {
-        return extractor.extract(1L, 2L, context).getFirst();
+        return extract(context).getFirst();
     }
 
     private static ReportDefinition linkedInReport(ReportField... fields) {
@@ -276,6 +300,24 @@ class ReportExtractorTest {
                                       boolean required, int position) {
         return new ReportField(null, REPORT_ID, key, key, source, "List-Id", pattern, group, pick, ", ",
                 required, position);
+    }
+
+    /** A template that asks which folder the run filed the message into instead of reading the body again. */
+    private static ReportDefinition folderReport(ReportField... fields) {
+        return ReportDefinition.builder()
+                .id(REPORT_ID)
+                .code("linkedin-easy-apply")
+                .name("LinkedIn easy apply")
+                .enabled(true)
+                .priority(100)
+                .matchMode(MailRule.MatchMode.ALL)
+                .linkField("apply_link")
+                .conditions(List.of(new RuleCondition(null, REPORT_ID, Field.FOLDER, Operator.EQUALS,
+                        "linkedin-easy-apply", false, false, 0)))
+                .fields(List.of(fields))
+                .createdAt(Instant.EPOCH)
+                .updatedAt(Instant.EPOCH)
+                .build();
     }
 
     /** A template of the other kind: one that reads a list out of a single mail. */

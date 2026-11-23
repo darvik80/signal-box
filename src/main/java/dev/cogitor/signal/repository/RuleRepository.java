@@ -13,8 +13,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Rules edited from the UI, stored as a header row plus ordered predicates. Statements live in
- * {@code mybatis/RuleRepository.xml}.
+ * Rules edited from the UI, stored as a header row plus ordered predicates. Statements live in the XML file of the
+ * same name.
  *
  * <p>SQL returns the header row ({@link RuleProjection}) because {@link MailRule} also carries its
  * conditions, which are loaded once for the whole result set and attached here in Java.

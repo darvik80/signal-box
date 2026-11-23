@@ -10,10 +10,13 @@ import dev.cogitor.signal.domain.MailRule;
 import dev.cogitor.signal.domain.ReportDefinition;
 import dev.cogitor.signal.domain.ReportField;
 import dev.cogitor.signal.domain.RuleCondition;
+import dev.cogitor.signal.domain.VirtualFolder;
 import dev.cogitor.signal.i18n.MessageRef;
 import dev.cogitor.signal.i18n.UiText;
 import dev.cogitor.signal.mail.EmlStore;
+import dev.cogitor.signal.repository.FolderRepository;
 import dev.cogitor.signal.repository.MessageFilter;
+import dev.cogitor.signal.repository.MessageFolderRepository;
 import dev.cogitor.signal.repository.MessageReportRepository.Extraction;
 import dev.cogitor.signal.repository.MessageReportRepository;
 import dev.cogitor.signal.repository.MessageRepository;
@@ -58,6 +61,8 @@ public class ReportService {
 
     private final ReportRepository reports;
     private final MessageReportRepository answers;
+    private final MessageFolderRepository messageFolders;
+    private final FolderRepository folderRepository;
     private final ReportCache cache;
     private final ReportExtractor extractor;
     private final RuleConditionEvaluator evaluator;
@@ -142,6 +147,9 @@ public class ReportService {
      * see what the pattern found, not only that the predicates were satisfied. A template that splits the
      * message answers as many rows as its expression matched, and one that matched nothing answers none, which
      * is the difference between an outdated template and a message that simply does not carry the list.
+     *
+     * <p>A {@code FOLDER} predicate is answered from the assignments the message holds now, so what the editor
+     * sees is what the job would have decided about this message today.
      */
     public ReportTestResult test(long reportId, long messageId) {
         ReportDefinition report = require(reportId);
@@ -159,7 +167,8 @@ public class ReportService {
             return new ReportTestResult(false, text.of("error.report.parseFailed", e.getMessage()),
                     report.definition(), List.of());
         }
-        boolean matched = evaluator.matches(report.matchMode(), report.conditions(), context);
+        boolean matched = evaluator.matches(report.matchMode(), report.conditions(), context,
+                folderCodesOf(messageId));
         List<ReportField> fields = report.fields();
         List<TestRow> rows = new ArrayList<>();
         for (Extraction answer : extractor.answer(messageId, 0L, report, context)) {
@@ -180,7 +189,9 @@ public class ReportService {
      * Replays the template over the messages it can answer: the rows it already holds plus the newest messages
      * its conditions could still claim. The second half is what makes a template written after the archive had
      * filled up useful - without it, the mail it was designed for would have been processed long ago and would
-     * never be asked again. Capped like every other bulk action.
+     * never be asked again. A condition that names a folder limits the candidates to the members of that
+     * folder, which is what a template scoped to a rule's output should walk: the pile the rule made, not the
+     * archive. Capped like every other bulk action.
      */
     public MessageQueryService.BulkReprocess reExtract(long reportId, int limit) {
         ReportDefinition report = require(reportId);
@@ -203,7 +214,9 @@ public class ReportService {
     /**
      * The messages the conditions of a template can be narrowed to with the columns the message table has: the
      * browser's {@code sender} and {@code subject} patterns are {@code LIKE '%…%'} searches, so they cover
-     * EQUALS, CONTAINS, STARTS_WITH and ENDS_WITH at once, and one branch per value covers IN_LIST.
+     * EQUALS, CONTAINS, STARTS_WITH and ENDS_WITH at once, and one branch per value covers IN_LIST. A
+     * {@code FOLDER} predicate is tighter than either, because the folder table already lists the messages the
+     * rules picked out for the report to read.
      *
      * <p>Everything is dropped rather than guessed at when it cannot be expressed - a header, a number, a
      * regex, an inverted predicate - because dropping only widens the snapshot and the batch job still decides
@@ -211,10 +224,11 @@ public class ReportService {
      * inexpressible conditions is therefore replayed over the newest messages of the whole archive, which is
      * less precise than a scan of its own but is the opposite of re-extracting nothing.
      */
-    private static List<MessageFilter> scopes(ReportDefinition report) {
+    private List<MessageFilter> scopes(ReportDefinition report) {
         List<RuleCondition> conditions = report.conditions() == null ? List.of() : report.conditions();
         boolean all = report.matchMode() == MailRule.MatchMode.ALL;
-        List<MessageFilter> branches = new ArrayList<>();
+        // an AND of conditions starts from the unscoped branch and tightens it; an OR collects one branch each
+        List<MessageFilter> branches = all ? new ArrayList<>(List.of(MessageFilter.none())) : new ArrayList<>();
         for (RuleCondition condition : conditions) {
             List<MessageFilter> narrowed = branches(all ? branches : List.of(MessageFilter.none()), condition);
             if (narrowed == null) {
@@ -238,21 +252,22 @@ public class ReportService {
      * it. An inverted predicate is skipped instead: it excludes messages, and an exclusion the snapshot cannot
      * apply simply leaves the set wider than the template will answer.
      */
-    private static List<MessageFilter> branches(List<MessageFilter> current, RuleCondition condition) {
+    private List<MessageFilter> branches(List<MessageFilter> current, RuleCondition condition) {
         if (condition.negate()) {
             return current;
         }
         // which column of the message table stands for the field of the predicate, null for none of them
-        Boolean senderColumn = switch (condition.field()) {
-            case FROM, FROM_DOMAIN -> Boolean.TRUE;
-            case SUBJECT -> Boolean.FALSE;
+        Scope scope = switch (condition.field()) {
+            case FROM, FROM_DOMAIN -> Scope.SENDER;
+            case SUBJECT -> Scope.SUBJECT;
+            case FOLDER -> Scope.FOLDER;
             default -> null;
         };
         boolean textOperand = switch (condition.operator()) {
             case EQUALS, CONTAINS, STARTS_WITH, ENDS_WITH, IN_LIST -> true;
             default -> false;
         };
-        if (senderColumn == null || !textOperand) {
+        if (scope == null || !textOperand) {
             return null;
         }
         List<String> operands = operands(condition);
@@ -262,7 +277,11 @@ public class ReportService {
         List<MessageFilter> widened = new ArrayList<>();
         for (MessageFilter branch : current) {
             for (String operand : operands) {
-                widened.add(narrow(branch, senderColumn, operand));
+                MessageFilter narrowed = narrow(branch, scope, operand);
+                if (narrowed == null) {
+                    return null;
+                }
+                widened.add(narrowed);
             }
         }
         return widened.size() <= MAX_SCOPES ? widened : null;
@@ -289,13 +308,53 @@ public class ReportService {
 
     /**
      * A branch with one more needle. Replacing the needle of a column is safe: the second LIKE of an AND of two
-     * conditions on the same column is still a superset of what both together will match.
+     * conditions on the same column is still a superset of what both together will match. A {@code FOLDER}
+     * needle has no such margin - the folder has to exist for the branch to mean anything - so a code the
+     * folder table does not have drops the whole scope and leaves the snapshot wide.
      */
-    private static MessageFilter narrow(MessageFilter branch, boolean senderColumn, String operand) {
+    private MessageFilter narrow(MessageFilter branch, Scope scope, String operand) {
+        Long folderId = scope == Scope.FOLDER ? folderId(operand) : branch.folderId();
+        if (scope == Scope.FOLDER && folderId == null) {
+            return null;
+        }
         return MessageFilter.builder()
-                .sender(senderColumn ? operand : branch.sender())
-                .subject(senderColumn ? branch.subject() : operand)
+                .folderId(folderId)
+                .sender(scope == Scope.SENDER ? operand : branch.sender())
+                .subject(scope == Scope.SUBJECT ? operand : branch.subject())
                 .build();
+    }
+
+    /** The id of a folder code, {@code null} when the operator renamed or deleted the folder away. */
+    private Long folderId(String code) {
+        return folderRepository.findByCode(code).map(VirtualFolder::id).orElse(null);
+    }
+
+    /**
+     * The first folder code of an operand list the folder table does not have, {@code null} when every one of
+     * them names a folder. A template scoped to a folder that was renamed away answers nothing forever, and the
+     * operator learns that at the save rather than from an empty table.
+     */
+    private String unknownFolderCode(String value) {
+        for (String candidate : value.split("[,\\n;]")) {
+            String code = candidate.trim();
+            if (!code.isEmpty() && folderId(code) == null) {
+                return code;
+            }
+        }
+        return null;
+    }
+
+    /** The codes of the folders a stored message is filed in, which is what a {@code FOLDER} predicate reads. */
+    private List<String> folderCodesOf(long messageId) {
+        return messageFolders.findByMessage(messageId).stream()
+                .map(MessageFolderRepository.FolderLink::code)
+                .filter(code -> code != null && !code.isBlank())
+                .toList();
+    }
+
+    /** Which part of the message table a predicate is folded into. */
+    private enum Scope {
+        SENDER, SUBJECT, FOLDER
     }
 
     private ReportDefinition build(ReportForm form, Instant createdAt, Instant updatedAt) {
@@ -371,6 +430,14 @@ public class ReportService {
             }
             if (operator == RuleCondition.Operator.REGEX && !compiles(value)) {
                 errors.put("conditions", MessageRef.of("field.rule.conditionRegex", position));
+            }
+            // only an operand that is a folder code itself can be checked against the folder table
+            if (field == RuleCondition.Field.FOLDER
+                    && (operator == RuleCondition.Operator.EQUALS || operator == RuleCondition.Operator.IN_LIST)) {
+                String unknown = unknownFolderCode(value);
+                if (unknown != null) {
+                    errors.put("conditions", MessageRef.of("field.report.folderUnknown", position, unknown));
+                }
             }
         }
         // a report without predicates would answer nothing about anything, and the evaluator says so

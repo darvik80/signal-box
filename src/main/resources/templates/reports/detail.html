@@ -134,9 +134,9 @@
                                    th:title="${row.link}" th:text="${row.link}">https://…</a>
                                 <span class="report-value d-block mono small"
                                       th:unless="${column.key == table.report.linkField and row.link != null}"
-                                      th:title="${row.values.get(column.key)}"
-                                      th:text="${row.values.get(column.key)}">value</span>
-                                <span class="small text-muted" th:if="${row.values.get(column.key) == null}"
+                                      th:title="${row.values[column.key]}"
+                                      th:text="${row.values[column.key]}">value</span>
+                                <span class="small text-muted" th:if="${row.values[column.key] == null}"
                                       th:text="${#lists.contains(row.missing, column.key)} ? 'not extracted' : '—'">not extracted</span>
                             </td>
                         </tr>

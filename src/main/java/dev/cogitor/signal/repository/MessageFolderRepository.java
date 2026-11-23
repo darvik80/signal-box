@@ -11,8 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Many-to-many assignments between messages and virtual folders. Statements live in
- * {@code mybatis/MessageFolderRepository.xml}.
+ * Many-to-many assignments between messages and virtual folders. Statements live in the XML file of the same name.
  */
 @Mapper
 public interface MessageFolderRepository {

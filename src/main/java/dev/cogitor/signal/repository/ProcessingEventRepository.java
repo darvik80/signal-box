@@ -8,8 +8,8 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Audit trail of every detector/rule evaluation, shown on the message page. Statements live in
- * {@code mybatis/ProcessingEventRepository.xml}.
+ * Audit trail of every detector/rule evaluation, shown on the message page. Statements live in the XML file of
+ * the same name.
  */
 @Mapper
 public interface ProcessingEventRepository {

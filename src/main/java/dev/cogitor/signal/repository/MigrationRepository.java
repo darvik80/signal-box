@@ -6,8 +6,8 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 /**
- * The statements that bring a database written by an earlier schema up to date. Statements live in
- * {@code mybatis/MigrationRepository.xml}.
+ * The statements that bring a database written by an earlier schema up to date. Statements live in the XML file of
+ * the same name.
  *
  * <p>{@code db/schema.sql} keeps creating the current shape, so what a migration finds is only ever something
  * that is missing. Whether a step still has to run is read from the live table instead of from a version

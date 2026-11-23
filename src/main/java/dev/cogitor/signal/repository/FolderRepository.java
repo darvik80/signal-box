@@ -8,9 +8,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Virtual folders used by the detectors and manual triage. Statements live in
- * {@code mybatis/FolderRepository.xml}; {@code codeTaken} and {@code insert} keep their old Java shape by
- * delegating to a scalar statement, so callers never see the mapping details.
+ * Virtual folders used by the detectors and manual triage. Statements live in the XML file of the same name;
+ * {@code codeTaken} and {@code insert} keep their old Java shape by delegating to a scalar statement, so callers
+ * never see the mapping details.
  */
 @Mapper
 public interface FolderRepository {

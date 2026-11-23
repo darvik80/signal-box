@@ -7,6 +7,12 @@ package dev.cogitor.signal.domain;
  * <p>{@code negate} inverts the predicate, which is how "from freelancer.com but not a newsletter" is
  * expressed. Note that an inverted predicate on an absent field is a match: {@code NOT LIST_ID} matches
  * every message without that header.
+ *
+ * <p>{@code FOLDER} is the one predicate that does not read the message: it reads the codes of the virtual
+ * folders it was filed into. Only a report template can ask it, because the run that files the message knows
+ * its folders while the pipeline that files it does not - a rule would be asking about the assignment it has
+ * not made yet. {@code RuleService} rejects it there, and {@code ReportService} checks its operand against the
+ * folder table.
  */
 public record RuleCondition(
         Long id,
@@ -21,7 +27,7 @@ public record RuleCondition(
     public enum Field {
         FROM, FROM_DOMAIN, TO, CC, SUBJECT, ANY_HEADER, LIST_ID,
         SIZE, ATTACHMENT_COUNT, ATTACHMENT_NAME, ATTACHMENT_TYPE,
-        BODY_TEXT, BODY_HTML, HAS_HTML
+        BODY_TEXT, BODY_HTML, HAS_HTML, FOLDER
     }
 
     public enum Operator {

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -118,7 +119,9 @@ public class RuleController {
         List<VirtualFolder> all = folders.all();
         model.addAttribute("folders", all);
         model.addAttribute("folderNames", namesOf(all));
-        model.addAttribute("fields", RuleCondition.Field.values());
+        // FOLDER reads the assignment a rule is about to make, so it is offered to report templates only
+        model.addAttribute("fields", Arrays.stream(RuleCondition.Field.values())
+                .filter(field -> field != RuleCondition.Field.FOLDER).toList());
         model.addAttribute("operators", RuleCondition.Operator.values());
         model.addAttribute("matchModes", MailRule.MatchMode.values());
     }

@@ -9,7 +9,7 @@ import java.util.Optional;
 
 /**
  * Per-detector settings edited from the UI: order, on/off switch, default folder and JSON params.
- * Statements live in {@code mybatis/ProcessorConfigRepository.xml}.
+ * Statements live in the XML file of the same name.
  */
 @Mapper
 public interface ProcessorConfigRepository {

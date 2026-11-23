@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Configured mail sources. Statements live in {@code mybatis/AccountRepository.xml}; booleans, enums and
+ * Configured mail sources. Statements live in the XML file of the same name; booleans, enums and
  * the ISO-8601 timestamps of {@link MailAccount} are mapped by MyBatis type handlers instead of manual
  * {@code rs.getXxx} conversion.
  */

@@ -51,7 +51,7 @@ class SourceHygieneTest {
             "(\\b(log|LOG|logger)\\s*\\.\\s*(trace|debug|info|warn|error)\\s*\\()|(\\bthrow\\s+new\\b)"
                     + "|(new\\s+\\w*Exception\\s*\\()");
 
-    /** SQL shapes that only occur inside a statement; the statements themselves belong to {@code mybatis/}. */
+    /** SQL shapes that only occur inside a statement; the statements themselves belong to the mapper files. */
     private static final Pattern SQL = Pattern.compile(
             "(?i)\\b(select\\s+\\S.*\\s+from|insert\\s+into|update\\s+\\w+\\s+set|delete\\s+from"
                     + "|create\\s+table|drop\\s+table|alter\\s+table|truncate\\s+table|order\\s+by|group\\s+by"
