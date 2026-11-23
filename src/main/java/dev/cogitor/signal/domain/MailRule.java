@@ -9,6 +9,8 @@ import java.util.stream.Collectors;
 /**
  * A rule configured from the UI. Rules behave like a detector: every matching rule adds its
  * target folder to the message.
+ *
+ * @param reviewStatus the triage a match sets, or {@code null} to leave the review status of the message alone
  */
 @Builder(toBuilder = true)
 public record MailRule(
@@ -19,6 +21,7 @@ public record MailRule(
         MatchMode matchMode,
         long targetFolderId,
         boolean stopOnMatch,
+        MailMessage.ReviewStatus reviewStatus,
         List<RuleCondition> conditions,
         Instant createdAt,
         Instant updatedAt) {

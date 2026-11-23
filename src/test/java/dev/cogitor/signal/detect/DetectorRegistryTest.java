@@ -146,6 +146,21 @@ class DetectorRegistryTest {
         assertThat(viewOf(views, "rules").notice()).isEmpty();
     }
 
+    /**
+     * The split the page is built on: a stage that reads neither a folder nor parameters is set up where its own
+     * entries live, so this page has nothing to offer it but the switch and the position.
+     */
+    @Test
+    void separatesStagesConfiguredHereFromTheOnesConfiguredElsewhere() {
+        given(config("attachment", true, 10),
+                new ProcessorConfig(2, "rules", true, 20, null, false, "{}", null));
+
+        List<DetectorRegistry.DetectorView> views = registry(detector("attachment"), ruleDetector("rules")).views();
+
+        assertThat(viewOf(views, "attachment").configuredHere()).isTrue();
+        assertThat(viewOf(views, "rules").configuredHere()).isFalse();
+    }
+
     @Test
     void pipelineIsReadOnceUntilTheConfigurationChanges() {
         given(config("first", true, 10));

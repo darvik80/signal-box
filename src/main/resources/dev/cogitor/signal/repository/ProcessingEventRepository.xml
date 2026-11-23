@@ -18,4 +18,24 @@
         ORDER BY e.id DESC
     </select>
 
+    <!--
+      Counted over the newest processed messages rather than the newest events, so a message that was scored
+      twice contributes once. A stage that produced no row here produced no verdict at all in the window: it is
+      switched off, or an earlier stage stopped the pipeline before reaching it - which is what the page says.
+    -->
+    <select id="stats" resultType="dev.cogitor.signal.repository.ProcessingEventRepository$Stat">
+        WITH recent AS (
+            SELECT id
+            FROM mail_message
+            WHERE state = 'PROCESSED'
+            ORDER BY id DESC
+            LIMIT #{limit}
+        )
+        SELECT e.ref_key, COUNT(*) AS evaluated, SUM(e.matched) AS matched
+        FROM processing_event e
+        JOIN recent r ON r.id = e.message_id
+        GROUP BY e.ref_key
+        ORDER BY e.ref_key
+    </select>
+
 </mapper>

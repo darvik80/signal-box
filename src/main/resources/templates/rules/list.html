@@ -35,6 +35,9 @@
                     <span class="badge ok" th:if="${rule.enabled}">enabled</span>
                     <span class="badge warn" th:unless="${rule.enabled}">disabled</span>
                     <span class="badge accent" th:if="${rule.stopOnMatch}">stop on match</span>
+                    <span class="badge soft" th:if="${rule.reviewStatus}"
+                          th:title="'A match moves a still NEW message to ' + ${rule.reviewStatus} + '. A status chosen by hand stays.'"
+                          th:text="'sets ' + ${rule.reviewStatus}">sets DONE</span>
                 </td>
                 <td class="num mono" data-label="Priority" th:text="${rule.priority}">100</td>
                 <td class="small" data-label="Match" th:text="${rule.matchMode}">ALL</td>

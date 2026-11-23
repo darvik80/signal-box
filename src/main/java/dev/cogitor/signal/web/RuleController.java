@@ -1,5 +1,6 @@
 package dev.cogitor.signal.web;
 
+import dev.cogitor.signal.domain.MailMessage;
 import dev.cogitor.signal.domain.MailRule;
 import dev.cogitor.signal.domain.RuleCondition;
 import dev.cogitor.signal.domain.VirtualFolder;
@@ -124,6 +125,7 @@ public class RuleController {
                 .filter(field -> field != RuleCondition.Field.FOLDER).toList());
         model.addAttribute("operators", RuleCondition.Operator.values());
         model.addAttribute("matchModes", MailRule.MatchMode.values());
+        model.addAttribute("reviewStatuses", MailMessage.ReviewStatus.values());
     }
 
     /**

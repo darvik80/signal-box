@@ -250,7 +250,7 @@ class RuleConditionEvaluatorTest {
     }
 
     private static MailRule rule(MailRule.MatchMode mode, RuleCondition... conditions) {
-        return new MailRule(1L, "rule", true, 10, mode, 1L, false, List.of(conditions), null, null);
+        return new MailRule(1L, "rule", true, 10, mode, 1L, false, null, List.of(conditions), null, null);
     }
 
     private static MailContext context() {

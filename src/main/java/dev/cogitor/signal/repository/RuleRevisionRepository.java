@@ -24,7 +24,8 @@ public interface RuleRevisionRepository {
 
     default void record(MailRule rule, RuleRevision.Action action) {
         insert(new RuleRevision(null, rule.id(), action, rule.name(), rule.matchMode(), rule.priority(),
-                rule.targetFolderId(), rule.enabled(), rule.stopOnMatch(), rule.definition(), Instant.now()));
+                rule.targetFolderId(), rule.enabled(), rule.stopOnMatch(), rule.reviewStatus(),
+                rule.definition(), Instant.now()));
     }
 
     void insert(@Param("r") RuleRevision revision);

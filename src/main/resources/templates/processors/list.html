@@ -9,87 +9,35 @@
     <div class="page-head">
         <h1 class="power-on">Processors</h1>
     </div>
+
     <p class="text-muted small reveal">
-        Code detectors are discovered at startup. Lower priority runs first; a detector that produces a match
-        with <em>stop on match</em> enabled ends the pipeline for that message. Detectors are only active when their
-        row is enabled here.
+        Every message that finishes processing walks the stages below in priority order, and each stage may name
+        the folders the message belongs to. There are two kinds of stage. Rules are conditions you write yourself
+        and are edited on the <a th:href="@{/rules}">Rules</a> page - this page only switches them and places them
+        in the walk. Folder detectors are built-in shortcuts that sort by one cheap signal of the message, such as
+        the sender domain, a <span class="mono">List-Id</span> header or an attachment, and are configured below.
+        A smaller priority runs first, and a stage that stops on match ends the walk for that message.
     </p>
 
     <div class="alert alert-danger reveal" th:if="${errors}">
         <div th:each="error : ${errors}" th:text="${error.defaultMessage}">error</div>
     </div>
 
-    <!--
-      Plain inputs instead of th:field: the binding target is a per-detector object inside a map, which
-      Spring cannot resolve by bean name. The posted names are bound by ProcessorForm on the way back in.
-    -->
-    <div class="card hoverable reveal mb-3" th:each="detector : ${detectors}" th:with="form=${forms[detector.key]}">
-        <div class="card-body">
-            <form th:action="@{/processors/{key}(key=${detector.key})}" method="post">
-
-                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-                    <div>
-                        <h2 class="h5 mb-1" th:text="${detector.displayName}">Detector</h2>
-                        <div class="mono small text-muted" th:text="${detector.key}">key</div>
-                    </div>
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span class="badge soft" th:unless="${detector.configured}">not configured</span>
-                        <span class="badge ok" th:if="${detector.enabled()}">active</span>
-                        <span class="badge warn" th:unless="${detector.enabled()}">inactive</span>
-                        <button type="submit" class="btn btn-primary btn-sm btn-glow">Save</button>
-                    </div>
-                </div>
-
-                <p class="small text-muted" th:if="${detector.description}" th:text="${detector.description}"></p>
-
-                <div class="alert alert-warning small py-2" th:if="${detector.notice}"
-                     th:text="${detector.notice}">notice</div>
-
-                <div class="row g-3">
-                    <div class="col-md-6 col-xl-3">
-                        <label class="form-label">State</label>
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="enabled"
-                                   th:id="${detector.key} + '-enabled'" th:checked="${form.enabled}">
-                            <label class="form-check-label" th:for="${detector.key} + '-enabled'">Enabled</label>
-                        </div>
-                    </div>
-                    <div class="col-md-6 col-xl-2">
-                        <label class="form-label" th:for="${detector.key} + '-priority'">Priority</label>
-                        <input class="form-control" type="number" min="0" name="priority" th:value="${form.priority}"
-                               th:id="${detector.key} + '-priority'">
-                    </div>
-                    <div class="col-md-6 col-xl-4">
-                        <label class="form-label" th:for="${detector.key} + '-folder'">Default folder</label>
-                        <select class="form-select" name="targetFolderId" th:id="${detector.key} + '-folder'">
-                            <option value="">— none —</option>
-                            <option th:each="folder : ${folders}" th:value="${folder.id}"
-                                    th:selected="${form.targetFolderId == folder.id}"
-                                    th:text="${folder.name}">folder</option>
-                        </select>
-                    </div>
-                    <div class="col-md-6 col-xl-3">
-                        <label class="form-label">Pipeline</label>
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="stopOnMatch"
-                                   th:id="${detector.key} + '-stop'" th:checked="${form.stopOnMatch}">
-                            <label class="form-check-label" th:for="${detector.key} + '-stop'">Stop on match</label>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="mt-3">
-                    <label class="form-label" th:for="${detector.key} + '-params'">Parameters (JSON)</label>
-                    <textarea class="form-control mono" name="paramsJson" th:id="${detector.key} + '-params'" rows="3"
-                              th:text="${form.paramsJson}">{}</textarea>
-                    <div class="form-text" th:if="${detector.defaultParamsJson}"
-                         th:text="'Defaults: ' + ${detector.defaultParamsJson}">Defaults</div>
-                </div>
-            </form>
-        </div>
+    <div class="reveal" th:if="${not #lists.isEmpty(engines)}">
+        <h2 class="h6 text-uppercase small mb-2">Configured on their own page</h2>
+        <th:block th:each="detector : ${engines}">
+            <div th:replace="~{fragments/processors :: stageCard(${detector})}"></div>
+        </th:block>
     </div>
 
-    <div class="card reveal" th:if="${#lists.isEmpty(detectors)}">
+    <div class="reveal" th:if="${not #lists.isEmpty(detectors)}">
+        <h2 class="h6 text-uppercase small mb-2">Configured here</h2>
+        <th:block th:each="detector : ${detectors}">
+            <div th:replace="~{fragments/processors :: stageCard(${detector})}"></div>
+        </th:block>
+    </div>
+
+    <div class="card reveal" th:if="${#lists.isEmpty(detectors) and #lists.isEmpty(engines)}">
         <div class="card-body empty-state">
             No detectors found on the classpath.
         </div>

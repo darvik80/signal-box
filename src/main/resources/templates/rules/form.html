@@ -67,6 +67,23 @@
                 </div>
             </div>
 
+            <div class="row g-3 mt-1">
+                <div class="col-md-8 col-xl-6">
+                    <label class="form-label" for="reviewStatus">Review status a match sets</label>
+                    <select class="form-select" id="reviewStatus" th:field="*{reviewStatus}">
+                        <option value="">— leave alone —</option>
+                        <option th:each="option : ${reviewStatuses}" th:value="${option}"
+                                th:text="${option}">DONE</option>
+                    </select>
+                    <div class="form-text">
+                        Filing a message does not answer whether anyone has read it, so a processed message stays
+                        <span class="mono">NEW</span> until something moves it. This select is that something: the
+                        chosen status is set in the same pass that files the message, and only while the message is
+                        still <span class="mono">NEW</span> - a status picked by hand is never overwritten.
+                    </div>
+                </div>
+            </div>
+
             <hr>
 
             <h2 class="h5">Conditions</h2>
@@ -201,6 +218,7 @@
                         <th style="width: 95px">Action</th>
                         <th>Definition</th>
                         <th style="width: 140px">Folder</th>
+                        <th style="width: 110px">Triage</th>
                         <th style="width: 70px">Stop</th>
                         <th style="width: 70px">State</th>
                     </tr>
@@ -215,6 +233,7 @@
                             <span th:text="${revision.definition}">SUBJECT CONTAINS invoice</span>
                         </td>
                         <td class="small" data-label="Folder" th:text="${folderNames[revision.targetFolderId]} ?: '—'">Folder</td>
+                        <td class="small" data-label="Triage" th:text="${revision.reviewStatus} ?: '—'">DONE</td>
                         <td class="small" data-label="Stop" th:text="${revision.stopOnMatch} ? 'yes' : 'no'">no</td>
                         <td data-label="State">
                             <span class="badge ok" th:if="${revision.enabled}">on</span>

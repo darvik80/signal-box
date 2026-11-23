@@ -130,6 +130,14 @@ public interface MessageRepository {
     void applyReviewStatus(@Param("ids") Collection<Long> ids, @Param("status") MailMessage.ReviewStatus status,
                            @Param("now") Instant now);
 
+    /**
+     * The triage a rule decided on while it filed the message. The statement writes only while the message is
+     * still {@code NEW}, so reprocessing a message a person has already put in a pile of their own cannot move it
+     * back out of it.
+     */
+    void applyRuleReviewStatus(@Param("id") long id, @Param("status") MailMessage.ReviewStatus status,
+                               @Param("now") Instant now);
+
     default void scheduleReprocess(Collection<Long> ids) {
         if (!ids.isEmpty()) {
             applyReprocess(ids, Instant.now());

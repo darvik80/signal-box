@@ -409,9 +409,26 @@ class RepositoryRoundTripTest {
                 .containsEntry(MailMessage.State.PROCESSED, 1L)
                 .containsEntry(MailMessage.State.FAILED, 1L)
                 .doesNotContainKey(MailMessage.State.RECEIVED);
+
+        // the triage a rule names writes NEW and nothing else: a status somebody chose by hand outranks it,
+        // and the grouping the dashboard reads is the only place the decision shows up
+        long fresh = message("s-3", base);
+        messages.applyRuleReviewStatus(fresh, MailMessage.ReviewStatus.DONE, base.plusSeconds(200));
+        MailMessage triaged = messages.findById(fresh).orElseThrow();
+        assertThat(triaged.reviewStatus()).isEqualTo(MailMessage.ReviewStatus.DONE);
+        assertThat(triaged.updatedAt()).isEqualTo(base.plusSeconds(200));
+        assertThat(triaged.state()).isEqualTo(MailMessage.State.RECEIVED);
+        messages.applyRuleReviewStatus(processed, MailMessage.ReviewStatus.NEW, base.plusSeconds(210));
+        messages.applyRuleReviewStatus(failed, MailMessage.ReviewStatus.NEW, base.plusSeconds(210));
+        assertThat(messages.findById(processed).orElseThrow().reviewStatus())
+                .isEqualTo(MailMessage.ReviewStatus.ARCHIVED);
+        assertThat(messages.findById(failed).orElseThrow().reviewStatus())
+                .isEqualTo(MailMessage.ReviewStatus.IN_REVIEW);
         assertThat(messages.countGroupedByReviewStatus())
                 .containsEntry(MailMessage.ReviewStatus.ARCHIVED, 1L)
-                .containsEntry(MailMessage.ReviewStatus.IN_REVIEW, 1L);
+                .containsEntry(MailMessage.ReviewStatus.IN_REVIEW, 1L)
+                .containsEntry(MailMessage.ReviewStatus.DONE, 1L)
+                .doesNotContainKey(MailMessage.ReviewStatus.NEW);
     }
 
     @Test
@@ -439,6 +456,7 @@ class RepositoryRoundTripTest {
         assertThat(loaded.priority()).isEqualTo(5);
         assertThat(loaded.matchMode()).isEqualTo(MailRule.MatchMode.ANY);
         assertThat(loaded.stopOnMatch()).isTrue();
+        assertThat(loaded.reviewStatus()).isNull();
         assertThat(loaded.targetFolderId()).isEqualTo(folderId);
         assertThat(loaded.createdAt()).isEqualTo(base);
         // the editor order is stored as position, so the read list keeps it
@@ -468,6 +486,12 @@ class RepositoryRoundTripTest {
         assertThat(updated.conditions().getFirst().field()).isEqualTo(RuleCondition.Field.SIZE);
         assertThat(updated.conditions().getFirst().value()).isEqualTo("1024");
         assertThat(updated.conditions().getFirst().position()).isZero();
+
+        // the triage a rule names is a column of its own, and taking it away is a write rather than an absent read
+        rules.update(updated.toBuilder().reviewStatus(MailMessage.ReviewStatus.DONE).build());
+        assertThat(rules.findById(id).orElseThrow().reviewStatus()).isEqualTo(MailMessage.ReviewStatus.DONE);
+        rules.update(rules.findById(id).orElseThrow().toBuilder().reviewStatus(null).build());
+        assertThat(rules.findById(id).orElseThrow().reviewStatus()).isNull();
 
         // a null child list empties the rule without touching the header
         rules.replaceConditions(id, null);
@@ -502,8 +526,10 @@ class RepositoryRoundTripTest {
                 condition(RuleCondition.Field.LIST_ID, RuleCondition.Operator.CONTAINS, "news.example.org",
                         false, true))));
         revisions.record(rules.findById(id).orElseThrow(), RuleRevision.Action.CREATED);
-        revisions.record(rules.findById(id).orElseThrow().toBuilder().enabled(false).build(),
-                RuleRevision.Action.DISABLED);
+        revisions.record(rules.findById(id).orElseThrow().toBuilder()
+                .enabled(false)
+                .reviewStatus(MailMessage.ReviewStatus.DONE)
+                .build(), RuleRevision.Action.DISABLED);
 
         List<RuleRevision> history = revisions.findByRuleId(id, RuleRevisionRepository.HISTORY_SIZE);
         // newest first, so the reader sees the current state at the top
@@ -518,6 +544,9 @@ class RepositoryRoundTripTest {
         assertThat(latest.priority()).isEqualTo(5);
         assertThat(latest.targetFolderId()).isEqualTo(folderId);
         assertThat(latest.stopOnMatch()).isTrue();
+        // the triage is snapshotted as well, so a message that reads DONE can be traced to the rule that said it
+        assertThat(latest.reviewStatus()).isEqualTo(MailMessage.ReviewStatus.DONE);
+        assertThat(history.getLast().reviewStatus()).isNull();
         assertThat(latest.createdAt()).isNotNull();
         // the operand of the inverted predicate is stored, not just the flag
         assertThat(latest.definition())
@@ -790,6 +819,37 @@ class RepositoryRoundTripTest {
         assertThat(views.getLast().reason()).isEqualTo("pdf attached");
         assertThat(views.getLast().createdAt()).isNotNull();
         assertThat(events.findByMessage(-1L)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("processing events: the counts of the processors page, per stage and windowed")
+    void processingEventStats() {
+        long processed = message("stat-1", base);
+        long received = message("stat-2", base.plusSeconds(60));
+        messages.markProcessed(processed, 100L, "Seed-folder");
+        events.addAll(List.of(
+                new ProcessingEventRepository.Event(processed, "DETECTOR", "attachment", true, folderId,
+                        "pdf attached", 100L),
+                new ProcessingEventRepository.Event(processed, "RULE", "rules", false, null, null, 100L),
+                // the same stage on a message that never finished processing, so it must not be counted
+                new ProcessingEventRepository.Event(received, "DETECTOR", "attachment", true, folderId,
+                        "pdf attached", 101L)));
+
+        List<ProcessingEventRepository.Stat> stats = events.stats(10);
+        assertThat(stats).extracting(ProcessingEventRepository.Stat::refKey)
+                .containsExactly("attachment", "rules");
+        assertThat(stats.getFirst().evaluated()).isEqualTo(1);
+        assertThat(stats.getFirst().matched()).isEqualTo(1);
+        // a stage that ran and found nothing still reports its runs: that is what tells the page the switch works
+        assertThat(stats.getLast().evaluated()).isEqualTo(1);
+        assertThat(stats.getLast().matched()).isZero();
+
+        // the window is the newest processed messages, so a second one both deepens the count and drops out
+        messages.markProcessed(received, 101L, "Seed-folder");
+        assertThat(events.stats(1)).extracting(ProcessingEventRepository.Stat::refKey).containsExactly("attachment");
+        assertThat(events.stats(2)).extracting(ProcessingEventRepository.Stat::evaluated)
+                .containsExactly(2L, 1L);
+        assertThat(events.stats(0)).isEmpty();
     }
 
     @Test

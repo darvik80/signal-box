@@ -59,6 +59,11 @@
     </div>
 
     <h2 class="reveal">Review status</h2>
+    <p class="text-muted small reveal mb-2">
+        Who has read the message, not whether the job has. A message leaves NEW only when somebody sorts it or a
+        rule that names a review status files it, so the first card is the queue and the rest is what has been
+        dealt with.
+    </p>
     <div class="row g-3 reveal">
         <div class="col-6 col-xl-3" th:each="status : ${T(dev.cogitor.signal.domain.MailMessage.ReviewStatus).values()}">
             <div class="stat-card amber h-100">

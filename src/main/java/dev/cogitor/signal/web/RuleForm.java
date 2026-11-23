@@ -1,5 +1,6 @@
 package dev.cogitor.signal.web;
 
+import dev.cogitor.signal.domain.MailMessage;
 import dev.cogitor.signal.domain.MailRule;
 import dev.cogitor.signal.domain.RuleCondition;
 import lombok.Getter;
@@ -23,6 +24,8 @@ public class RuleForm {
     private MailRule.MatchMode matchMode = MailRule.MatchMode.ALL;
     private Long targetFolderId;
     private boolean stopOnMatch;
+    /** The triage a match sets; stays {@code null} when the editor leaves the empty option chosen. */
+    private MailMessage.ReviewStatus reviewStatus;
     private List<ConditionRow> conditions = new ArrayList<>(List.of(new ConditionRow()));
 
     public static RuleForm empty() {
@@ -38,6 +41,7 @@ public class RuleForm {
         form.matchMode = rule.matchMode();
         form.targetFolderId = rule.targetFolderId();
         form.stopOnMatch = rule.stopOnMatch();
+        form.reviewStatus = rule.reviewStatus();
         form.conditions = new ArrayList<>();
         for (RuleCondition condition : rule.conditions()) {
             ConditionRow row = new ConditionRow();

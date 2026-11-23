@@ -96,6 +96,8 @@ public class DetectorRegistry {
                     noticeOf(detector, settings),
                     detector.defaultParamsJson(),
                     config != null,
+                    detector.usesTargetFolder(),
+                    detector.usesParams(),
                     settings,
                     config == null ? detector.defaultParamsJson() : config.paramsJson()));
         }
@@ -164,8 +166,8 @@ public class DetectorRegistry {
     }
 
     public record DetectorView(String key, String displayName, String description, String notice,
-                               String defaultParamsJson, boolean configured, DetectorSettings settings,
-                               String paramsJson) {
+                               String defaultParamsJson, boolean configured, boolean usesTargetFolder,
+                               boolean usesParams, DetectorSettings settings, String paramsJson) {
 
         public boolean enabled() {
             return settings.enabled();
@@ -173,6 +175,15 @@ public class DetectorRegistry {
 
         public Long targetFolderId() {
             return settings.targetFolderId();
+        }
+
+        /**
+         * Whether this page has anything to configure. A stage that files into no folder and reads no params
+         * is set up where its own conditions live - the rules engine, configured on the Rules page - and only
+         * its switch and its place in the pipeline are edited here.
+         */
+        public boolean configuredHere() {
+            return usesTargetFolder || usesParams;
         }
     }
 }

@@ -19,6 +19,14 @@
         ALTER TABLE report_definition ADD COLUMN link_base TEXT
     </update>
 
+    <update id="addRuleReviewStatus">
+        ALTER TABLE mail_rule ADD COLUMN review_status TEXT
+    </update>
+
+    <update id="addRuleRevisionReviewStatus">
+        ALTER TABLE mail_rule_revision ADD COLUMN review_status TEXT
+    </update>
+
     <update id="dropReportAnswerValues">
         DROP TABLE IF EXISTS message_report_value
     </update>

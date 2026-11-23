@@ -1,5 +1,6 @@
 package dev.cogitor.signal.mcp.tool;
 
+import dev.cogitor.signal.domain.MailMessage;
 import dev.cogitor.signal.domain.MailRule;
 import dev.cogitor.signal.domain.RuleCondition;
 import dev.cogitor.signal.i18n.UiText;
@@ -87,6 +88,8 @@ public class RuleTools implements McpToolProvider {
                 McpParam.choice("matchMode", false, "tool.param.matchMode", MailRule.MatchMode.class),
                 McpParam.integer("targetFolderId", true, "tool.param.targetFolderId"),
                 McpParam.flag("stopOnMatch", false, "tool.param.stopOnMatch"),
+                McpParam.choice("reviewStatus", false, "tool.param.ruleReviewStatus",
+                        MailMessage.ReviewStatus.class),
                 McpParam.objects("conditions", !updating, "tool.param.conditions",
                         McpParam.choice("field", true, "tool.param.field", RuleCondition.Field.class),
                         McpParam.choice("operator", true, "tool.param.operator", RuleCondition.Operator.class),
@@ -108,6 +111,13 @@ public class RuleTools implements McpToolProvider {
             form.setTargetFolderId(args.id("targetFolderId"));
         }
         form.setStopOnMatch(args.flag("stopOnMatch", form.isStopOnMatch()));
+        // The triage is the one argument a caller may also take away: naming it empty or NONE is the "leave
+        // alone" of the page, while leaving it out of the call keeps what is stored.
+        String triage = args.string("reviewStatus");
+        if (triage != null) {
+            form.setReviewStatus(triage.isEmpty() || "NONE".equalsIgnoreCase(triage)
+                    ? null : args.choice("reviewStatus", MailMessage.ReviewStatus.class));
+        }
         List<Map<String, Object>> rows = args.rows("conditions");
         if (!rows.isEmpty()) {
             form.setConditions(rows.stream().map(row -> condition(args.child(row))).toList());

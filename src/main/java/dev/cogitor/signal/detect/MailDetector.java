@@ -42,5 +42,14 @@ public interface MailDetector {
         return true;
     }
 
+    /**
+     * Whether the detector reads anything from the params JSON of its settings. A detector configured by rows
+     * of its own - the rules of the Rules page - reads none, and offering its parameters for editing would
+     * invite the administrator to write into a box that nothing ever opens.
+     */
+    default boolean usesParams() {
+        return true;
+    }
+
     List<Detection> detect(MailContext context, DetectorSettings settings);
 }

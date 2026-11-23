@@ -27,6 +27,14 @@ public interface MigrationRepository {
     void addReportLinkBase();
 
     /**
+     * The triage a rule sets when it matches, and its copy in the history of edits: two columns, because a rule
+     * that changed last week still has to explain the status a message carries.
+     */
+    void addRuleReviewStatus();
+
+    void addRuleRevisionReviewStatus();
+
+    /**
      * The two answer tables are dropped and created again because their key changed: SQLite cannot alter a
      * primary key, and the answers are what the extraction produces, so the re-extract button rebuilds them.
      */

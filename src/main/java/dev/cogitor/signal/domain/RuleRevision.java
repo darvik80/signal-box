@@ -10,6 +10,7 @@ import java.time.Instant;
  * change and never updated, and {@code ruleId} keeps pointing at a rule that may already be deleted.
  *
  * @param definition the predicates as they were at that moment, rendered once by {@link MailRule#definition()}
+ * @param reviewStatus the triage the rule set then, {@code null} when it set none
  */
 public record RuleRevision(
         Long id,
@@ -21,6 +22,7 @@ public record RuleRevision(
         Long targetFolderId,
         boolean enabled,
         boolean stopOnMatch,
+        MailMessage.ReviewStatus reviewStatus,
         String definition,
         Instant createdAt) {
 

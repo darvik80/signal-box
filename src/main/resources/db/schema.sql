@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS mail_rule
     match_mode       TEXT    NOT NULL DEFAULT 'ALL' CHECK (match_mode IN ('ALL', 'ANY')),
     target_folder_id INTEGER NOT NULL REFERENCES virtual_folder (id) ON DELETE CASCADE,
     stop_on_match    INTEGER NOT NULL DEFAULT 0,
+    -- the triage a match sets; NULL means the rule files the message and leaves the review status alone
+    review_status    TEXT CHECK (review_status IN ('NEW', 'IN_REVIEW', 'DONE', 'ARCHIVED')),
     created_at       TEXT    NOT NULL,
     updated_at       TEXT    NOT NULL
 );
@@ -86,7 +88,7 @@ CREATE TABLE IF NOT EXISTS mail_rule_condition
 
 CREATE INDEX IF NOT EXISTS idx_rule_condition_rule ON mail_rule_condition (rule_id);
 
--- One row per saved state of a rule, so a folder assignment made months ago can still be explained.
+-- One row per saved state of a rule, so a folder assignment or a triage made months ago can still be explained.
 -- The definition is rendered at write time and kept verbatim: editing a rule must not rewrite history.
 CREATE TABLE IF NOT EXISTS mail_rule_revision
 (
@@ -99,6 +101,7 @@ CREATE TABLE IF NOT EXISTS mail_rule_revision
     target_folder_id INTEGER,
     enabled          INTEGER NOT NULL,
     stop_on_match    INTEGER NOT NULL,
+    review_status    TEXT CHECK (review_status IN ('NEW', 'IN_REVIEW', 'DONE', 'ARCHIVED')),
     definition       TEXT    NOT NULL,
     created_at       TEXT    NOT NULL
 );

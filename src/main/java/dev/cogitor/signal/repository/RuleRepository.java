@@ -1,5 +1,6 @@
 package dev.cogitor.signal.repository;
 
+import dev.cogitor.signal.domain.MailMessage;
 import dev.cogitor.signal.domain.MailRule;
 import dev.cogitor.signal.domain.RuleCondition;
 import org.apache.ibatis.annotations.Mapper;
@@ -98,6 +99,7 @@ public interface RuleRepository {
                 .matchMode(projection.matchMode())
                 .targetFolderId(projection.targetFolderId())
                 .stopOnMatch(projection.stopOnMatch())
+                .reviewStatus(projection.reviewStatus())
                 .conditions(conditions == null ? List.of() : List.copyOf(conditions))
                 .createdAt(projection.createdAt())
                 .updatedAt(projection.updatedAt())
@@ -106,6 +108,7 @@ public interface RuleRepository {
 
     public record RuleProjection(long id, String name, boolean enabled, int priority,
                                  MailRule.MatchMode matchMode, long targetFolderId, boolean stopOnMatch,
+                                 MailMessage.ReviewStatus reviewStatus,
                                  Instant createdAt, Instant updatedAt) {
     }
 }

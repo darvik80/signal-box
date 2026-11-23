@@ -3,7 +3,7 @@
 <mapper namespace="dev.cogitor.signal.repository.RuleRepository">
 
     <sql id="columns">
-        id, name, enabled, priority, match_mode, target_folder_id, stop_on_match,
+        id, name, enabled, priority, match_mode, target_folder_id, stop_on_match, review_status,
         created_at, updated_at
     </sql>
 
@@ -34,9 +34,9 @@
 
     <select id="insertRule" resultType="long">
         INSERT INTO mail_rule (name, enabled, priority, match_mode, target_folder_id,
-                               stop_on_match, created_at, updated_at)
+                               stop_on_match, review_status, created_at, updated_at)
         VALUES (#{name}, #{enabled}, #{priority}, #{matchMode}, #{targetFolderId},
-                #{stopOnMatch}, #{createdAt}, #{updatedAt})
+                #{stopOnMatch}, #{reviewStatus}, #{createdAt}, #{updatedAt})
         RETURNING id
     </select>
 
@@ -44,7 +44,7 @@
         UPDATE mail_rule
         SET name = #{r.name}, enabled = #{r.enabled}, priority = #{r.priority},
             match_mode = #{r.matchMode}, target_folder_id = #{r.targetFolderId},
-            stop_on_match = #{r.stopOnMatch}, updated_at = #{now}
+            stop_on_match = #{r.stopOnMatch}, review_status = #{r.reviewStatus}, updated_at = #{now}
         WHERE id = #{r.id}
     </update>
 

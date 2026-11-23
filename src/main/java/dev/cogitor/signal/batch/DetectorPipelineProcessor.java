@@ -62,10 +62,16 @@ public class DetectorPipelineProcessor implements ItemProcessor<MailMessage, Pro
         FolderCache.Snapshot folders = folderCache.snapshot();
         Map<Long, Detection> byFolder = new LinkedHashMap<>();
         List<Event> events = new ArrayList<>();
+        MailMessage.ReviewStatus triage = null;
         for (DetectorRegistry.Stage stage : registry.pipeline()) {
             List<Detection> detections = detectQuietly(stage, context, message);
             for (Detection detection : detections) {
                 byFolder.merge(detection.folderId(), detection, DetectorPipelineProcessor::moreConfident);
+                // A folder keeps the strongest signal, the triage keeps the first one: which rule ran first is
+                // what the administrator reads off the Rules page, and a later rule must not quietly answer it.
+                if (triage == null) {
+                    triage = detection.reviewStatus();
+                }
             }
             events.add(toEvent(message, stage.key(), detections));
             if (!detections.isEmpty() && stage.settings().stopOnMatch()) {
@@ -101,8 +107,8 @@ public class DetectorPipelineProcessor implements ItemProcessor<MailMessage, Pro
             summary.append(folders.nameOf(detection.folderId()))
                     .append(" (").append(detection.label()).append(')');
         }
-        return new ProcessedMessage(message.id(), jobExecutionId, summary.toString(), assignments, events,
-                extractQuietly(context, message, folderCodes));
+        return new ProcessedMessage(message.id(), jobExecutionId, summary.toString(), triage, assignments,
+                events, extractQuietly(context, message, folderCodes));
     }
 
     /**

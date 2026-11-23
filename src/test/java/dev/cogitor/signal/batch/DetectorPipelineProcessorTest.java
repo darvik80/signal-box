@@ -124,6 +124,35 @@ class DetectorPipelineProcessorTest {
                 .satisfies(link -> assertThat(link.source()).isEqualTo("DETECTOR:early"));
     }
 
+    /**
+     * The triage is a decision about the message as a whole rather than a property of one folder, so the stage
+     * that ran first answers it: a rule of a lower priority must not quietly overwrite the highest one.
+     */
+    @Test
+    void firstStageThatNamesATriageDecidesIt() {
+        when(registry.pipeline()).thenReturn(List.of(
+                stage("first", 10, false, new Detection(INVOICES, "RULE:1", "invoice", 1.0)),
+                stage("second", 20, false, new Detection(FREELANCE, "RULE:2", "digest", 1.0,
+                        MailMessage.ReviewStatus.DONE)),
+                stage("third", 30, false, new Detection(FREELANCE, "RULE:3", "noise", 1.0,
+                        MailMessage.ReviewStatus.ARCHIVED))));
+
+        ProcessedMessage processed = processor.process(message());
+
+        assertThat(processed.reviewStatus()).isEqualTo(MailMessage.ReviewStatus.DONE);
+        assertThat(processed.assignments()).extracting(Assignment::folderId)
+                .containsExactlyInAnyOrder(INVOICES, FREELANCE);
+    }
+
+    @Test
+    void filingWithoutSortingLeavesTheStatusAlone() {
+        when(registry.pipeline()).thenReturn(List.of(
+                stage("first", 10, false, new Detection(INVOICES, "RULE:1", "invoice", 1.0)),
+                stage("second", 20, false, new Detection(FREELANCE, "DETECTOR:domain", "freelancer.com", 0.6))));
+
+        assertThat(processor.process(message()).reviewStatus()).isNull();
+    }
+
     @Test
     void stopsAfterAStageThatOwnsThePipeline() {
         AtomicInteger later = new AtomicInteger();

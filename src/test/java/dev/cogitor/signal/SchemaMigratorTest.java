@@ -54,14 +54,16 @@ class SchemaMigratorTest {
     }
 
     /**
-     * The two answer tables as the release before the split shipped them, and the template with the columns of
-     * a list taken back out of it.
+     * The two answer tables as the release before the split shipped them, the template with the columns of a list
+     * taken back out of it, and both rule tables from before a match could name a triage.
      */
     private static final List<String> OLD_SHAPE = List.of(
             "DROP TABLE message_report_value",
             "DROP TABLE message_report",
             "ALTER TABLE report_definition DROP COLUMN row_pattern",
             "ALTER TABLE report_definition DROP COLUMN link_base",
+            "ALTER TABLE mail_rule DROP COLUMN review_status",
+            "ALTER TABLE mail_rule_revision DROP COLUMN review_status",
             """
             CREATE TABLE message_report (
                 message_id       INTEGER NOT NULL REFERENCES mail_message (id) ON DELETE CASCADE,
@@ -142,11 +144,15 @@ class SchemaMigratorTest {
     void anInstalledDatabaseGainsTheRowNumbersAndKeepsItsTemplates() {
         assertThat(schema.columns("report_definition")).doesNotContain("row_pattern", "link_base");
         assertThat(schema.columns("message_report")).doesNotContain("row_no");
+        assertThat(schema.columns("mail_rule")).doesNotContain("review_status");
+        assertThat(schema.columns("mail_rule_revision")).doesNotContain("review_status");
         assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(1);
 
         migrator.afterPropertiesSet();
 
         assertThat(schema.columns("report_definition")).contains("row_pattern", "link_base");
+        assertThat(schema.columns("mail_rule")).contains("review_status");
+        assertThat(schema.columns("mail_rule_revision")).contains("review_status");
         assertThat(schema.columns("message_report")).contains("row_no");
         assertThat(schema.columns("message_report_value")).contains("row_no");
         // the template of the older release is what survives the upgrade: a column taken away by the downgrade

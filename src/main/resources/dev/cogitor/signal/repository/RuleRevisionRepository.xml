@@ -4,14 +4,14 @@
 
     <insert id="insert">
         INSERT INTO mail_rule_revision (rule_id, action, name, match_mode, priority, target_folder_id,
-                                        enabled, stop_on_match, definition, created_at)
+                                        enabled, stop_on_match, review_status, definition, created_at)
         VALUES (#{r.ruleId}, #{r.action}, #{r.name}, #{r.matchMode}, #{r.priority}, #{r.targetFolderId},
-                #{r.enabled}, #{r.stopOnMatch}, #{r.definition}, #{r.createdAt})
+                #{r.enabled}, #{r.stopOnMatch}, #{r.reviewStatus}, #{r.definition}, #{r.createdAt})
     </insert>
 
     <select id="findByRuleId" resultType="dev.cogitor.signal.domain.RuleRevision">
         SELECT id, rule_id, action, name, match_mode, priority, target_folder_id,
-               enabled, stop_on_match, definition, created_at
+               enabled, stop_on_match, review_status, definition, created_at
         FROM mail_rule_revision
         WHERE rule_id = #{ruleId}
         ORDER BY id DESC

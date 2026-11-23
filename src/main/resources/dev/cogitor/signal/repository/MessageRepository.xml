@@ -127,6 +127,14 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </update>
 
+    <!-- The triage a rule decided on. NEW is the only status an automation may read as "nobody has decided
+         yet", so reprocessing a message somebody already sorted leaves that decision where it was made. -->
+    <update id="applyRuleReviewStatus">
+        UPDATE mail_message
+        SET review_status = #{status}, updated_at = #{now}
+        WHERE id = #{id} AND review_status = 'NEW'
+    </update>
+
     <update id="applyReprocess">
         UPDATE mail_message
         SET state = 'RECEIVED', error = NULL, processed_at = NULL, updated_at = #{now}

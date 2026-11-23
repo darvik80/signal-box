@@ -10,7 +10,8 @@ import java.util.List;
 
 /**
  * The "rules" detector: replays UI-configured rules in priority order. Every matching rule adds its
- * target folder, so one message may land in several folders.
+ * target folder, so one message may land in several folders, and carries the triage the rule names - if any -
+ * with that folder, because the rule that decided what the message is has already read what it says.
  */
 @Component
 @RequiredArgsConstructor
@@ -44,6 +45,14 @@ public class RuleDetector implements MailDetector {
         return false;
     }
 
+    /**
+     * The rules and their conditions live in their own tables; this stage reads nothing but the order it runs in.
+     */
+    @Override
+    public boolean usesParams() {
+        return false;
+    }
+
     @Override
     public List<Detection> detect(MailContext context, DetectorSettings settings) {
         List<Detection> detections = new ArrayList<>();
@@ -52,7 +61,7 @@ public class RuleDetector implements MailDetector {
                 continue;
             }
             detections.add(new Detection(rule.targetFolderId(), "RULE:" + rule.id(),
-                    rule.name(), 1.0));
+                    rule.name(), 1.0, rule.reviewStatus()));
             if (rule.stopOnMatch()) {
                 break;
             }

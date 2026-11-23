@@ -11,6 +11,13 @@
         <span class="small text-muted" th:text="${page.total} + ' message(s) match the filter'">0</span>
     </div>
 
+    <p class="text-muted small reveal mb-3">
+        Two columns look alike and answer different questions. <span class="mono">State</span> is the machine's:
+        a message goes from RECEIVED to PROCESSED when the job has read it, and to FAILED when it could not.
+        <span class="mono">Review</span> is yours: it starts at NEW and leaves it only when you sort the message,
+        or when a rule that names a review status files it - and a status you chose by hand is never overwritten.
+    </p>
+
     <!--
       Eight fields are a desk's filter bar; on a phone they are a screen the results never reach. The panel
       is therefore folded behind its toggle below the lg breakpoint - Bootstrap keeps it open above it, so

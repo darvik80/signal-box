@@ -88,7 +88,8 @@ public class RuleService {
     public long create(RuleForm form) {
         Instant now = Instant.now();
         MailRule rule = new MailRule(null, form.getName().trim(), form.isEnabled(), priority(form),
-                form.getMatchMode(), form.getTargetFolderId(), form.isStopOnMatch(), toConditions(form), now, now);
+                form.getMatchMode(), form.getTargetFolderId(), form.isStopOnMatch(), form.getReviewStatus(),
+                toConditions(form), now, now);
         long id = rules.insert(rule);
         revisions.record(rule.toBuilder().id(id).build(), RuleRevision.Action.CREATED);
         cache.invalidate();
@@ -98,8 +99,8 @@ public class RuleService {
     public void update(long id, RuleForm form) {
         MailRule existing = require(id);
         MailRule updated = new MailRule(existing.id(), form.getName().trim(), form.isEnabled(), priority(form),
-                form.getMatchMode(), form.getTargetFolderId(), form.isStopOnMatch(), toConditions(form),
-                existing.createdAt(), existing.updatedAt());
+                form.getMatchMode(), form.getTargetFolderId(), form.isStopOnMatch(), form.getReviewStatus(),
+                toConditions(form), existing.createdAt(), existing.updatedAt());
         rules.update(updated);
         revisions.record(updated, RuleRevision.Action.UPDATED);
         cache.invalidate();

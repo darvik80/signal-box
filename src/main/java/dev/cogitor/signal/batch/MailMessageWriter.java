@@ -9,8 +9,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.infrastructure.item.Chunk;
 import org.springframework.batch.infrastructure.item.ItemWriter;
 
+import java.time.Instant;
+
 /**
- * Persists one processed chunk: message state, folder links, report answers and the audit trail.
+ * Persists one processed chunk: message state, the triage a rule named, folder links, report answers and the
+ * audit trail.
  *
  * <p>Folder links use {@code INSERT ... ON CONFLICT DO NOTHING}, so reprocessing the same message is safe.
  * Report answers are written through {@link MessageReportRepository#persist}, which replaces the values of the
@@ -30,6 +33,9 @@ public class MailMessageWriter implements ItemWriter<ProcessedMessage> {
     public void write(Chunk<? extends ProcessedMessage> chunk) {
         for (ProcessedMessage item : chunk) {
             messages.markProcessed(item.messageId(), item.jobExecutionId(), item.summary());
+            if (item.reviewStatus() != null) {
+                messages.applyRuleReviewStatus(item.messageId(), item.reviewStatus(), Instant.now());
+            }
             messageFolders.assignAll(item.assignments());
             if (item.reports() != null) {
                 messageReports.persist(item.messageId(), item.reports());

@@ -293,8 +293,18 @@ class MailPipelineIntegrationTest {
         mockMvc.perform(get("/jobs").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("processMailJob")));
-        mockMvc.perform(get("/processors").with(user("admin").roles("ADMIN")))
-                .andExpect(status().isOk());
+        // The rules engine is switched and ordered here and nothing else: a folder picker it never reads would
+        // teach the administrator to distrust the fields on this page that do work. The counts are the answer
+        // the page gives to "did moving this switch change anything", so they come from the run above.
+        String pipeline = mockMvc.perform(get("/processors").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(pipeline).contains("id=\"sender-domain-folder\"", "id=\"attachment-params\"",
+                "runs #", "ran on");
+        assertThat(pipeline).doesNotContain("id=\"rules-folder\"", "id=\"rules-params\"");
+        // Thymeleaf counts an empty string as true, so a stage with nothing to warn about would otherwise render
+        // an empty alert box, and a detector without a description an empty paragraph.
+        assertThat(pipeline).doesNotContain("py-2\"></div>", "text-muted\"></p>");
         // the MCP page reads its tool legend from the registry, so the catalogue is on the rendered page
         mockMvc.perform(get("/settings/mcp").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
@@ -739,6 +749,113 @@ class MailPipelineIntegrationTest {
         assertThat(reportDefinitions.findByCode("job-boards")).isEmpty();
         // the rows of a template go with it, the messages stay
         assertThat(answers.countRows(boardId, null, null, null, false)).isZero();
+    }
+
+    /**
+     * What the triage of a rule is for: a message leaves {@code NEW} in the very pass that files it, so the queue
+     * of the dashboard really is what still needs a look. The operator's own answer outranks that, both now and
+     * the next time the message is filed - and reprocessing a filter is a routine thing to do to mail somebody
+     * has already read.
+     */
+    @Test
+    @Order(17)
+    void aRuleThatNamesATriageSortsTheMessageAndLeavesAHandMadeDecisionAlone() throws Exception {
+        long paid = folderService.create(folder("paid", "Paid"));
+        mockMvc.perform(post("/rules")
+                        .with(user("admin").roles("ADMIN")).with(csrf())
+                        .param("name", "invoices-settled")
+                        .param("enabled", "true")
+                        .param("priority", "5")
+                        .param("matchMode", "ALL")
+                        .param("targetFolderId", String.valueOf(paid))
+                        .param("reviewStatus", "DONE")
+                        .param("conditions[0].field", "SUBJECT")
+                        .param("conditions[0].operator", "CONTAINS")
+                        .param("conditions[0].value", "Invoice settled"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("message"));
+        long ruleId = ruleService.findAll().stream()
+                .filter(rule -> "invoices-settled".equals(rule.name()))
+                .findFirst().orElseThrow().id();
+
+        // the editor of the rule repeats the choice back, and the overview marks it beside the name
+        String list = mockMvc.perform(get("/rules").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(list).contains("sets DONE");
+        String editor = mockMvc.perform(get("/rules/" + ruleId + "/edit").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(editor).contains("Review status a match sets", "value=\"DONE\" selected=\"selected\"",
+                "data-label=\"Triage\"");
+        assertThat(ruleService.formFor(ruleId).getReviewStatus()).isEqualTo(MailMessage.ReviewStatus.DONE);
+
+        long settled = deliverAndPoll("Invoice settled 2026-12");
+        assertThat(messages.findById(settled).orElseThrow().reviewStatus()).isEqualTo(MailMessage.ReviewStatus.NEW);
+
+        assertThat(launcher.launchPending("test").started()).isTrue();
+
+        MailMessage filed = messages.findById(settled).orElseThrow();
+        assertThat(filed.state()).isEqualTo(MailMessage.State.PROCESSED);
+        assertThat(filed.reviewStatus()).isEqualTo(MailMessage.ReviewStatus.DONE);
+        assertThat(filed.matchedSummary()).contains("Paid (RULE:" + ruleId + ")");
+
+        // a status picked by hand is a decision about the message, not a column the job may write again
+        mockMvc.perform(post("/messages/" + settled + "/review")
+                        .with(user("admin").roles("ADMIN")).with(csrf())
+                        .param("status", "IN_REVIEW"))
+                .andExpect(status().is3xxRedirection());
+
+        mockMvc.perform(post("/messages/reprocess-filter")
+                        .with(user("admin").roles("ADMIN")).with(csrf())
+                        .param("subject", "settled")
+                        .param("limit", "10"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("message"));
+
+        MailMessage refiled = messages.findById(settled).orElseThrow();
+        assertThat(refiled.state()).isEqualTo(MailMessage.State.PROCESSED);
+        assertThat(refiled.reviewStatus()).isEqualTo(MailMessage.ReviewStatus.IN_REVIEW);
+
+        // and a message no rule with a triage claims is still NEW after being filed
+        long unread = deliverAndPoll("Statement of the account for November");
+        assertThat(launcher.launchPending("test").started()).isTrue();
+        MailMessage classified = messages.findById(unread).orElseThrow();
+        assertThat(classified.state()).isEqualTo(MailMessage.State.PROCESSED);
+        assertThat(classified.reviewStatus()).isEqualTo(MailMessage.ReviewStatus.NEW);
+
+        // the empty option of the editor takes the triage away rather than leaving the choice of the first save
+        mockMvc.perform(post("/rules/" + ruleId)
+                        .with(user("admin").roles("ADMIN")).with(csrf())
+                        .param("name", "invoices-settled")
+                        .param("enabled", "true")
+                        .param("priority", "5")
+                        .param("matchMode", "ALL")
+                        .param("targetFolderId", String.valueOf(paid))
+                        .param("reviewStatus", "")
+                        .param("conditions[0].field", "SUBJECT")
+                        .param("conditions[0].operator", "CONTAINS")
+                        .param("conditions[0].value", "Invoice settled"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(ruleService.require(ruleId).reviewStatus()).isNull();
+
+        String cleared = mockMvc.perform(get("/rules/" + ruleId + "/edit").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(cleared).doesNotContain("value=\"DONE\" selected=\"selected\"")
+                .contains("Review status a match sets", "data-label=\"Triage\"");
+    }
+
+    /**
+     * One mail of the billing sender, fetched into the archive and returned as the row GreenMail delivered, so a
+     * test can follow the same message through the pipeline.
+     */
+    private long deliverAndPoll(String subject) throws Exception {
+        deliver(subject, "The statement behind " + subject + " is ready.");
+        assertThat(poll.pollNow(account()).errors()).isEmpty();
+        return messages.findPage(MessageFilter.none(), 200, 0).stream()
+                .filter(candidate -> subject.equals(candidate.subject()))
+                .findFirst().orElseThrow().id();
     }
 
     private FolderForm folder(String code, String name) {
