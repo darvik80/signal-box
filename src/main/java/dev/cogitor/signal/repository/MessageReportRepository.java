@@ -1,5 +1,6 @@
 package dev.cogitor.signal.repository;
 
+import dev.cogitor.signal.domain.MailMessage;
 import dev.cogitor.signal.repository.MessageReportRepository.Extraction;
 import dev.cogitor.signal.repository.MessageReportRepository.Value;
 import org.apache.ibatis.annotations.Mapper;
@@ -112,29 +113,36 @@ public interface MessageReportRepository {
     /**
      * One page of the report table. {@code sortFieldKey} names a column of the template and may be
      * {@code null}, in which case rows arrive newest first; an unknown key simply sorts on nothing.
+     *
+     * <p>{@code showClosed} is the escape hatch of a rule worth stating twice, here and in
+     * {@link #countRows(long, String, Instant, Instant, boolean, boolean)}: a report is the list of what a
+     * message still owes the reader, so the answers of a letter they marked {@code DONE} or {@code ARCHIVED}
+     * stay stored but leave the table - the operator closed the letter, not the row.
      */
     default List<RowView> rows(long reportId, String needle, Instant since, Instant until,
-                               boolean onlyIncomplete, String sortFieldKey, boolean descending,
-                               int limit, int offset) {
-        return selectRows(reportId, needle(needle), since, until, onlyIncomplete, sortFieldKey, descending,
-                limit, offset);
+                               boolean onlyIncomplete, boolean showClosed, String sortFieldKey,
+                               boolean descending, int limit, int offset) {
+        return selectRows(reportId, needle(needle), since, until, onlyIncomplete, showClosed, sortFieldKey,
+                descending, limit, offset);
     }
 
-    default long countRows(long reportId, String needle, Instant since, Instant until,
-                           boolean onlyIncomplete) {
-        return countMatching(reportId, needle(needle), since, until, onlyIncomplete);
+    default long countRows(long reportId, String needle, Instant since, Instant until, boolean onlyIncomplete,
+                           boolean showClosed) {
+        return countMatching(reportId, needle(needle), since, until, onlyIncomplete, showClosed);
     }
 
     List<RowView> selectRows(@Param("reportId") long reportId, @Param("needle") String needle,
                              @Param("since") Instant since, @Param("until") Instant until,
                              @Param("onlyIncomplete") boolean onlyIncomplete,
+                             @Param("showClosed") boolean showClosed,
                              @Param("sortFieldKey") String sortFieldKey,
                              @Param("descending") boolean descending,
                              @Param("limit") int limit, @Param("offset") int offset);
 
     long countMatching(@Param("reportId") long reportId, @Param("needle") String needle,
                        @Param("since") Instant since, @Param("until") Instant until,
-                       @Param("onlyIncomplete") boolean onlyIncomplete);
+                       @Param("onlyIncomplete") boolean onlyIncomplete,
+                       @Param("showClosed") boolean showClosed);
 
     List<ValueRow> selectValues(@Param("reportId") long reportId, @Param("ids") Collection<Long> messageIds);
 
@@ -178,14 +186,22 @@ public interface MessageReportRepository {
     }
 
     /**
-     * A joined row of the report table: the message a reader recognises, the answer of one row of it, and the
-     * completeness of that answer.
+     * A joined row of the report table: the message a reader recognises, the answer of one row of it, the
+     * completeness of that answer - and the review status of the letter, which is what a report of closed mail
+     * explains itself with.
      */
     public record RowView(long messageId, int rowNo, Instant receivedAt, String subject, String fromAddr,
-                          boolean complete, Instant extractedAt, String sortValue) {
+                          MailMessage.ReviewStatus reviewStatus, boolean complete, Instant extractedAt,
+                          String sortValue) {
 
         public RowKey key() {
             return new RowKey(messageId, rowNo);
+        }
+
+        /** Whether the operator is done with the letter this row was read out of. */
+        public boolean closed() {
+            return reviewStatus == MailMessage.ReviewStatus.DONE
+                    || reviewStatus == MailMessage.ReviewStatus.ARCHIVED;
         }
     }
 

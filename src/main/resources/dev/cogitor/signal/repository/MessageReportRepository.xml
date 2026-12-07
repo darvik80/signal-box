@@ -72,7 +72,8 @@
     -->
     <select id="selectRows" resultType="dev.cogitor.signal.repository.MessageReportRepository$RowView">
         SELECT m.id AS message_id, r.row_no AS row_no, m.received_at AS received_at, m.subject AS subject,
-               m.from_addr AS from_addr, r.complete AS complete, r.extracted_at AS extracted_at,
+               m.from_addr AS from_addr, m.review_status AS review_status,
+               r.complete AS complete, r.extracted_at AS extracted_at,
                (SELECT v.value FROM message_report_value v
                 WHERE v.message_id = m.id AND v.report_id = r.report_id AND v.row_no = r.row_no
                   AND v.field_key = #{sortFieldKey})
@@ -108,6 +109,13 @@
     <sql id="rowFilter">
         <where>
             r.report_id = #{reportId}
+            <!--
+              A report is what a letter still owes the reader. Once the letter itself is closed - answered with
+              DONE or thrown away with ARCHIVED - its answers are history rather than a lead, so they leave the
+              table while staying stored: the reader closed the mail, not the extraction. Asking for closed mail
+              is what brings the whole archive of the template back into view.
+            -->
+            <if test="!showClosed">AND m.review_status IN ('NEW', 'IN_REVIEW')</if>
             <if test="onlyIncomplete">AND r.complete = 0</if>
             <if test="since != null">AND m.received_at &gt;= #{since}</if>
             <if test="until != null">AND m.received_at &lt;= #{until}</if>
@@ -141,13 +149,21 @@
         LIMIT #{limit}
     </select>
 
-    <!-- The counters count answer rows, which is what a reader of the report page is offered as "row(s)". -->
+    <!--
+      The counters count answer rows, which is what a reader of the report page is offered as "row(s)" - and the
+      rows the table really shows, so a card never promises more leads than the report opens. The moment of the
+      last extraction is read over the whole template: that question is about the template being applied, and
+      closed mail was applied to as well.
+    -->
     <select id="selectStats" resultType="dev.cogitor.signal.repository.MessageReportRepository$Stat">
-        SELECT report_id, COUNT(*) AS total,
-               SUM(CASE WHEN complete = 0 THEN 1 ELSE 0 END) AS incomplete,
-               MAX(extracted_at) AS last_at
-        FROM message_report
-        GROUP BY report_id
+        SELECT r.report_id AS report_id,
+               SUM(CASE WHEN m.review_status IN ('NEW', 'IN_REVIEW') THEN 1 ELSE 0 END) AS total,
+               SUM(CASE WHEN m.review_status IN ('NEW', 'IN_REVIEW') AND r.complete = 0 THEN 1 ELSE 0 END)
+                   AS incomplete,
+               MAX(r.extracted_at) AS last_at
+        FROM message_report r
+        JOIN mail_message m ON m.id = r.message_id
+        GROUP BY r.report_id
     </select>
 
 </mapper>

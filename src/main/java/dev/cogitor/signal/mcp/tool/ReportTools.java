@@ -62,8 +62,8 @@ public class ReportTools implements McpToolProvider {
                 McpTool.read("reports_rows", "tool.report.rows", args -> {
                     long id = args.requiredId("id");
                     Filters filters = new Filters(args.string("q"), null, null,
-                            args.flag("onlyIncomplete", false), args.text("sort", null),
-                            args.flag("descending", false));
+                            args.flag("onlyIncomplete", false), args.flag("showClosed", false),
+                            args.text("sort", null), args.flag("descending", false));
                     ReportQueryService.ReportTable page = table.table(id, filters,
                             args.integer("page", 1), args.integer("size", ReportQueryService.DEFAULT_PAGE_SIZE));
                     return rowsView(page);
@@ -133,6 +133,7 @@ public class ReportTools implements McpToolProvider {
             McpParam.string("sort", false, "tool.param.sort"),
             McpParam.flag("descending", false, "tool.param.descending"),
             McpParam.flag("onlyIncomplete", false, "tool.param.onlyIncomplete"),
+            McpParam.flag("showClosed", false, "tool.param.showClosed"),
             McpParam.integer("page", false, "tool.param.page"),
             McpParam.integer("size", false, "tool.param.size"));
 

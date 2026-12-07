@@ -20,6 +20,8 @@
         <span th:text="${table.total}">0</span> row(s),
         <span th:text="${table.incompleteOnPage()}">0</span> of this page missing a required column.
         Values are written by the processing job, so the table reads only what is stored.
+        A letter you marked <span class="mono">DONE</span> or <span class="mono">ARCHIVED</span> stopped owing you
+        a lead, so its rows are left out until you ask for closed mail.
     </p>
 
     <!-- ------------------------------------------------------------------ filters -->
@@ -50,6 +52,11 @@
                         <input class="form-check-input" type="checkbox" id="filter-incomplete" name="onlyIncomplete"
                                value="true" th:checked="${filters.onlyIncomplete}">
                         <label class="form-check-label" for="filter-incomplete">Only not fully extracted</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="filter-closed" name="showClosed"
+                               value="true" th:checked="${filters.showClosed}">
+                        <label class="form-check-label" for="filter-closed">Include closed letters</label>
                     </div>
                 </div>
                 <div class="col-md-6 col-xl-2">
@@ -101,6 +108,11 @@
                        th:text="${row.row.subject == null ? '(no subject)' : row.row.subject}">Subject</a>
                     <div class="small mono text-muted text-truncate"
                          th:title="${row.row.fromAddr}" th:text="${row.row.fromAddr}">from@example.com</div>
+                    <!-- Only a row that survived the default cut can carry the mark that says why it is here. -->
+                    <div class="small mt-1" th:if="${row.row.closed()}">
+                        <span class="badge soft" th:text="${row.row.reviewStatus}"
+                              th:title="'Closed by hand: hidden unless the filter includes closed letters'">DONE</span>
+                    </div>
                     <div class="small mt-1" th:unless="${row.complete()}">
                         <span class="badge err" th:each="key : ${row.missing}" th:text="${key}">position</span>
                     </div>

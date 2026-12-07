@@ -43,7 +43,8 @@
 
                 <div class="small">
                     Rows
-                    <span class="mono" th:text="${card.stat.total}">0</span>
+                    <span class="mono" th:text="${card.stat.total}"
+                          title="Rows of the letters still waiting on you: closed mail is counted out">0</span>
                     <a class="badge err ms-2 text-decoration-none"
                        th:if="${card.stat.incomplete > 0}"
                        th:href="@{/reports/{id}(id=${card.report.id}, onlyIncomplete=true)}"

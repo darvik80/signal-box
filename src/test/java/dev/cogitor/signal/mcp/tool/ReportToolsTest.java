@@ -1,6 +1,7 @@
 package dev.cogitor.signal.mcp.tool;
 
 import dev.cogitor.signal.config.AppProperties;
+import dev.cogitor.signal.domain.MailMessage;
 import dev.cogitor.signal.domain.MailRule;
 import dev.cogitor.signal.domain.ReportDefinition;
 import dev.cogitor.signal.domain.ReportField;
@@ -272,13 +273,13 @@ class ReportToolsTest {
     /** Two rows of the same template: one that answered everything, one that lost the apply link. */
     private static ReportTable page() {
         TableRow complete = new TableRow(
-                new RowView(7L, 0, Instant.EPOCH, "New job: Senior Engineer", "career@example.org", true,
-                        Instant.EPOCH, "Senior Engineer"),
+                new RowView(7L, 0, Instant.EPOCH, "New job: Senior Engineer", "career@example.org",
+                        MailMessage.ReviewStatus.NEW, true, Instant.EPOCH, "Senior Engineer"),
                 Map.of("position", "Senior Engineer", "apply_link", "https://linkedin.com/jobs/view/1"),
                 List.of(), "https://linkedin.com/jobs/view/1");
         TableRow partial = new TableRow(
-                new RowView(8L, 0, Instant.EPOCH, "New job: " + "x".repeat(30), "career@example.org", false,
-                        Instant.EPOCH, null),
+                new RowView(8L, 0, Instant.EPOCH, "New job: " + "x".repeat(30), "career@example.org",
+                        MailMessage.ReviewStatus.NEW, false, Instant.EPOCH, null),
                 Map.of("position", "x".repeat(30)),
                 List.of("apply_link"), null);
         return new ReportTable(template(),

@@ -67,11 +67,11 @@ public class ReportQueryService {
         int currentPage = Math.max(page, 1);
         String sort = sortableKey(report, filters.sort());
         long total = answers.countRows(reportId, filters.freeText(), filters.sinceStart(), filters.untilEnd(),
-                filters.onlyIncomplete());
+                filters.onlyIncomplete(), filters.showClosed());
         int totalPages = (int) Math.max(1, (total + pageSize - 1) / pageSize);
         List<RowView> rows = answers.rows(reportId, filters.freeText(), filters.sinceStart(),
-                filters.untilEnd(), filters.onlyIncomplete(), sort, filters.descending(), pageSize,
-                (currentPage - 1) * pageSize);
+                filters.untilEnd(), filters.onlyIncomplete(), filters.showClosed(), sort, filters.descending(),
+                pageSize, (currentPage - 1) * pageSize);
         return new ReportTable(report, columns(report, sort, filters), pageRows(report, rows),
                 currentPage, pageSize, total, totalPages, filters.query(),
                 filters.queryWith(DATE_SORT, sort != null || !filters.descending()), sort == null,
@@ -87,7 +87,8 @@ public class ReportQueryService {
         ReportDefinition report = require(reportId);
         String sort = sortableKey(report, filters.sort());
         List<RowView> rows = answers.rows(reportId, filters.freeText(), filters.sinceStart(),
-                filters.untilEnd(), filters.onlyIncomplete(), sort, filters.descending(), MAX_CSV_ROWS, 0);
+                filters.untilEnd(), filters.onlyIncomplete(), filters.showClosed(), sort, filters.descending(),
+                MAX_CSV_ROWS, 0);
         List<ReportField> fields = fieldsOf(report);
         boolean numbered = report.splits();
         StringBuilder csv = new StringBuilder();
@@ -295,9 +296,13 @@ public class ReportQueryService {
     /**
      * The selection of a report table. The dates are kept as calendar days because a page link has to carry them
      * back to the form exactly as the reader typed them.
+     *
+     * <p>Both flags widen what the reader sees rather than narrow it, and both default to off: the table of a
+     * report is the work it still asks for, so rows of closed mail and half-answered rows are the exception a
+     * reader has to reach for.
      */
-    public record Filters(String freeText, LocalDate since, LocalDate until, boolean onlyIncomplete, String sort,
-                          boolean descending) {
+    public record Filters(String freeText, LocalDate since, LocalDate until, boolean onlyIncomplete,
+                          boolean showClosed, String sort, boolean descending) {
 
         /**
          * Normalises what a query string may hold: blanks become absent, and the date column - which is the
@@ -332,6 +337,7 @@ public class ReportQueryService {
             append(query, "since", since);
             append(query, "until", until);
             append(query, "onlyIncomplete", onlyIncomplete ? Boolean.TRUE : null);
+            append(query, "showClosed", showClosed ? Boolean.TRUE : null);
             append(query, "sort", sortKey == null || sortKey.isBlank() ? null : sortKey);
             append(query, "desc", sortKey == null || sortKey.isBlank() ? null : descendingSort);
             return query.isEmpty() ? "" : "?" + query;

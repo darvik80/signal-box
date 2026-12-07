@@ -610,8 +610,8 @@ class MailPipelineIntegrationTest {
         assertThat(answered).allSatisfy(value -> assertThat(value.matched()).isTrue());
         assertThat(answered).extracting(MessageReportRepository.Value::value)
                 .contains("Senior Engineer", "Acme GmbH", APPLY_LINK);
-        assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(1);
-        assertThat(answers.countRows(reportId, null, null, null, true)).isZero();
+        assertThat(answers.countRows(reportId, null, null, null, false, false)).isEqualTo(1);
+        assertThat(answers.countRows(reportId, null, null, null, true, false)).isZero();
 
         // the table page carries the values, the reference back to the original and the link to apply
         String page = mockMvc.perform(get("/reports/linkedin-easy-apply").with(user("admin").roles("ADMIN")))
@@ -641,7 +641,7 @@ class MailPipelineIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(incomplete).contains("/messages/" + outdatedId, "apply_link", "not extracted");
         assertThat(incomplete).doesNotContain("/messages/" + alertId);
-        assertThat(answers.countRows(reportId, null, null, null, true)).isEqualTo(1);
+        assertThat(answers.countRows(reportId, null, null, null, true, false)).isEqualTo(1);
 
         // the editor looks at one message before the row is written anywhere: nothing here is stored
         String tested = mockMvc.perform(get("/reports/" + reportId + "/test").param("messageId", String.valueOf(alertId))
@@ -649,6 +649,44 @@ class MailPipelineIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(tested).contains("FROM_DOMAIN IN_LIST", "Senior Engineer", APPLY_LINK, "extracted");
+
+        // the point of closing a letter is that the report stops asking about it: the row leaves the table, the
+        // export and the count, while the answers stay stored behind "Include closed letters"
+        mockMvc.perform(post("/messages/" + alertId + "/review")
+                        .with(user("admin").roles("ADMIN")).with(csrf()).param("status", "DONE"))
+                .andExpect(status().is3xxRedirection());
+        String cut = mockMvc.perform(get("/reports/linkedin-easy-apply").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(cut).doesNotContain("/messages/" + alertId).contains("/messages/" + outdatedId);
+        assertThat(new String(mockMvc.perform(get("/reports/" + reportId + "/csv")
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray(), StandardCharsets.UTF_8))
+                .doesNotContain(JOB_SUBJECT).contains(OUTDATED_JOB_SUBJECT);
+        assertThat(answers.countRows(reportId, null, null, null, false, false)).isEqualTo(1);
+        assertThat(answers.countRows(reportId, null, null, null, false, true)).isEqualTo(2);
+
+        // a lead being worked on is not a closed one, and the opt-out says which row was hidden and why
+        mockMvc.perform(post("/messages/" + alertId + "/review")
+                        .with(user("admin").roles("ADMIN")).with(csrf()).param("status", "IN_REVIEW"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(mockMvc.perform(get("/reports/linkedin-easy-apply").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).contains("/messages/" + alertId);
+        mockMvc.perform(post("/messages/" + alertId + "/review")
+                        .with(user("admin").roles("ADMIN")).with(csrf()).param("status", "DONE"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(mockMvc.perform(get("/reports/linkedin-easy-apply").param("showClosed", "true")
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString())
+                .contains("Include closed letters", "Closed by hand", "/messages/" + alertId);
+
+        // the next template is written over both letters, so the desk is found as it was left
+        mockMvc.perform(post("/messages/" + alertId + "/review")
+                        .with(user("admin").roles("ADMIN")).with(csrf()).param("status", "NEW"))
+                .andExpect(status().is3xxRedirection());
     }
 
     /**
@@ -701,7 +739,7 @@ class MailPipelineIntegrationTest {
 
         long boardId = reportDefinitions.findByCode("job-boards").orElseThrow().id();
         // the template is two messages younger than the mail it was written for
-        assertThat(answers.countRows(boardId, null, null, null, false)).isZero();
+        assertThat(answers.countRows(boardId, null, null, null, false, false)).isZero();
 
         mockMvc.perform(post("/reports/" + boardId + "/reextract")
                         .with(user("admin").roles("ADMIN")).with(csrf())
@@ -709,7 +747,7 @@ class MailPipelineIntegrationTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/reports/" + boardId));
 
-        assertThat(answers.countRows(boardId, null, null, null, false)).isEqualTo(2);
+        assertThat(answers.countRows(boardId, null, null, null, false, false)).isEqualTo(2);
         String replayed = mockMvc.perform(get("/reports/" + boardId).with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
@@ -741,7 +779,7 @@ class MailPipelineIntegrationTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/reports/" + boardId));
         assertThat(reportDefinitions.findById(boardId).orElseThrow().enabled()).isFalse();
-        assertThat(answers.countRows(boardId, null, null, null, false)).isEqualTo(2);
+        assertThat(answers.countRows(boardId, null, null, null, false, false)).isEqualTo(2);
 
         mockMvc.perform(post("/reports/" + boardId + "/delete")
                         .with(user("admin").roles("ADMIN")).with(csrf()))
@@ -749,7 +787,7 @@ class MailPipelineIntegrationTest {
                 .andExpect(redirectedUrl("/reports"));
         assertThat(reportDefinitions.findByCode("job-boards")).isEmpty();
         // the rows of a template go with it, the messages stay
-        assertThat(answers.countRows(boardId, null, null, null, false)).isZero();
+        assertThat(answers.countRows(boardId, null, null, null, false, false)).isZero();
     }
 
     /**

@@ -671,29 +671,29 @@ class RepositoryRoundTripTest {
         assertThat(answers.valuesFor(reportId, List.of())).isEmpty();
 
         // the stored column is what a page is sorted and searched by, without reading a single EML
-        assertThat(answers.rows(reportId, null, null, null, false, "company", true, 10, 0))
+        assertThat(answers.rows(reportId, null, null, null, false, false, "company", true, 10, 0))
                 .extracting(MessageReportRepository.RowView::messageId).containsExactly(first, second);
-        assertThat(answers.rows(reportId, null, null, null, false, "company", false, 10, 0))
+        assertThat(answers.rows(reportId, null, null, null, false, false, "company", false, 10, 0))
                 .extracting(MessageReportRepository.RowView::messageId).containsExactly(second, first);
-        assertThat(answers.rows(reportId, null, null, null, false, null, true, 10, 0))
+        assertThat(answers.rows(reportId, null, null, null, false, false, null, true, 10, 0))
                 .extracting(MessageReportRepository.RowView::subject, MessageReportRepository.RowView::fromAddr)
                 .containsExactly(tuple("subject e-2", "e-2@example.com"), tuple("subject e-1", "e-1@example.com"));
-        assertThat(answers.rows(reportId, "beta", null, null, false, null, true, 10, 0)).singleElement()
+        assertThat(answers.rows(reportId, "beta", null, null, false, false, null, true, 10, 0)).singleElement()
                 .satisfies(row -> assertThat(row.messageId()).isEqualTo(first));
-        assertThat(answers.rows(reportId, null, base.plusSeconds(30), null, false, null, true, 10, 0))
+        assertThat(answers.rows(reportId, null, base.plusSeconds(30), null, false, false, null, true, 10, 0))
                 .singleElement().satisfies(row -> assertThat(row.messageId()).isEqualTo(second));
-        assertThat(answers.rows(reportId, null, null, base.plusSeconds(30), false, null, true, 10, 0))
+        assertThat(answers.rows(reportId, null, null, base.plusSeconds(30), false, false, null, true, 10, 0))
                 .singleElement().satisfies(row -> assertThat(row.messageId()).isEqualTo(first));
-        assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(2);
-        assertThat(answers.countRows(reportId, null, null, null, true)).isEqualTo(1);
-        assertThat(answers.countRows(reportId, "nothing-matches", null, null, false)).isZero();
-        assertThat(answers.rows(reportId, null, null, null, false, null, true, 1, 1)).singleElement()
+        assertThat(answers.countRows(reportId, null, null, null, false, false)).isEqualTo(2);
+        assertThat(answers.countRows(reportId, null, null, null, true, false)).isEqualTo(1);
+        assertThat(answers.countRows(reportId, "nothing-matches", null, null, false, false)).isZero();
+        assertThat(answers.rows(reportId, null, null, null, false, false, null, true, 1, 1)).singleElement()
                 .satisfies(row -> assertThat(row.complete()).isTrue());
-        assertThat(answers.rows(-1L, null, null, null, false, null, true, 10, 0)).isEmpty();
+        assertThat(answers.rows(-1L, null, null, null, false, false, null, true, 10, 0)).isEmpty();
 
         // reprocessing overwrites the header instead of accumulating answer sets
         answers.persist(first, List.of(extraction(first, reportId, true, "Engineer", "Beta")));
-        assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(2);
+        assertThat(answers.countRows(reportId, null, null, null, false, false)).isEqualTo(2);
         // renaming a column drops its old rows rather than keeping a ghost key
         answers.persist(first, List.of(new MessageReportRepository.Extraction(first, reportId, 12L, 0, true,
                 List.of(
@@ -712,6 +712,29 @@ class RepositoryRoundTripTest {
         assertThat(stat.incomplete()).isEqualTo(1);
         assertThat(stat.lastAt()).isNotNull();
 
+        // a letter the operator threw away stopped owing a lead, and its answers leave the table with it - the
+        // card counting the same rows the report opens, while the extraction it came from stays on record
+        messages.updateReviewStatus(List.of(second), MailMessage.ReviewStatus.ARCHIVED);
+        assertThat(answers.countRows(reportId, null, null, null, false, false)).isEqualTo(1);
+        assertThat(answers.countRows(reportId, null, null, null, true, false)).isZero();
+        assertThat(answers.rows(reportId, null, null, null, false, false, null, true, 10, 0))
+                .extracting(MessageReportRepository.RowView::messageId).containsExactly(first);
+        assertThat(answers.statsByReport().get(reportId).total()).isEqualTo(1);
+        // the snapshot a re-extract queues is not a lead list: closed mail keeps its template applied
+        assertThat(answers.selectMessageIds(reportId, 10)).containsExactly(second, first);
+
+        // asking for closed mail returns the archive of the template, marked with the decision that hid it
+        assertThat(answers.rows(reportId, null, null, null, false, true, null, true, 10, 0))
+                .first().satisfies(row -> {
+                    assertThat(row.messageId()).isEqualTo(second);
+                    assertThat(row.reviewStatus()).isEqualTo(MailMessage.ReviewStatus.ARCHIVED);
+                    assertThat(row.closed()).isTrue();
+                });
+        assertThat(answers.rows(reportId, null, null, null, false, true, null, true, 10, 0))
+                .element(1).satisfies(row -> assertThat(row.closed()).isFalse());
+        assertThat(answers.countRows(reportId, null, null, null, true, true)).isEqualTo(1);
+        messages.updateReviewStatus(List.of(second), MailMessage.ReviewStatus.NEW);
+
         // a template the message no longer belongs to is retired, a paused one keeps its answers
         long paused = reports.insert(report("paused-report", false, 6, List.of(), List.of()));
         answers.replace(new MessageReportRepository.Extraction(first, paused, 13L, 0, true,
@@ -719,7 +742,7 @@ class RepositoryRoundTripTest {
         answers.persist(first, List.of());
         assertThat(answers.valuesFor(paused, List.of(first))).containsKey(row(first));
         assertThat(answers.valuesFor(reportId, List.of(first))).isEmpty();
-        assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(1);
+        assertThat(answers.countRows(reportId, null, null, null, false, false)).isEqualTo(1);
 
         // the value rows hang off the template, so deleting it takes them with it
         reports.delete(paused);
@@ -739,7 +762,7 @@ class RepositoryRoundTripTest {
                 item(messageId, reportId, 2, "Third project")));
 
         // the pieces of one mail are separate lines of the table, in the order the message carried them
-        assertThat(answers.rows(reportId, null, null, null, false, "title", false, 10, 0))
+        assertThat(answers.rows(reportId, null, null, null, false, false, "title", false, 10, 0))
                 .extracting(MessageReportRepository.RowView::rowNo, MessageReportRepository.RowView::sortValue)
                 .containsExactly(tuple(0, "First project"), tuple(1, "Second project"),
                         tuple(2, "Third project"));
@@ -747,7 +770,7 @@ class RepositoryRoundTripTest {
                 messageId, 1)))
                 .singleElement().satisfies(value -> assertThat(value.value()).isEqualTo("Second project"));
         // a search that hits one item names that item, not the whole message
-        assertThat(answers.rows(reportId, "second", null, null, false, null, true, 10, 0)).singleElement()
+        assertThat(answers.rows(reportId, "second", null, null, false, false, null, true, 10, 0)).singleElement()
                 .satisfies(row -> assertThat(row.rowNo()).isEqualTo(1));
         // and the re-extract snapshot asks for the message once, however many rows it answered
         assertThat(answers.selectMessageIds(reportId, 10)).containsExactly(messageId);
@@ -755,7 +778,7 @@ class RepositoryRoundTripTest {
 
         // a digest that grew shorter loses the rows it no longer has, of the header and of the values alike
         answers.persist(messageId, List.of(item(messageId, reportId, 0, "First project")));
-        assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(1);
+        assertThat(answers.countRows(reportId, null, null, null, false, false)).isEqualTo(1);
         assertThat(answers.valuesFor(reportId, List.of(messageId))).hasSize(1);
         reports.delete(reportId);
     }

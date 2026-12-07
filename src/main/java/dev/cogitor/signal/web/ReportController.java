@@ -59,6 +59,7 @@ public class ReportController {
                          @RequestParam(required = false)
                          @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate until,
                          @RequestParam(defaultValue = "false") boolean onlyIncomplete,
+                         @RequestParam(defaultValue = "false") boolean showClosed,
                          @RequestParam(required = false) String sort,
                          @RequestParam(defaultValue = "true") boolean desc,
                          @RequestParam(defaultValue = "1") int page,
@@ -66,7 +67,7 @@ public class ReportController {
                          Model model) {
         long id = resolve(key);
         ReportQueryService.Filters filters = new ReportQueryService.Filters(q, since, until, onlyIncomplete,
-                sort, desc);
+                showClosed, sort, desc);
         model.addAttribute("table", table.table(id, filters, page, size));
         model.addAttribute("filters", filters);
         model.addAttribute("maxBulkReprocess", MessageQueryService.DEFAULT_BULK_REPROCESS);
@@ -85,11 +86,12 @@ public class ReportController {
                                                  @RequestParam(required = false)
                                                  @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate until,
                                                  @RequestParam(defaultValue = "false") boolean onlyIncomplete,
+                                                 @RequestParam(defaultValue = "false") boolean showClosed,
                                                  @RequestParam(required = false) String sort,
                                                  @RequestParam(defaultValue = "true") boolean desc) {
         long id = resolve(key);
         ReportQueryService.Filters filters = new ReportQueryService.Filters(q, since, until, onlyIncomplete,
-                sort, desc);
+                showClosed, sort, desc);
         byte[] body = ("\uFEFF" + table.csv(id, filters)).getBytes(StandardCharsets.UTF_8);
         String name = "report-" + table.require(id).code() + ".csv";
         return ResponseEntity.ok()
@@ -200,7 +202,7 @@ public class ReportController {
      */
     @GetMapping("/{id}/test")
     public String test(@PathVariable long id, @RequestParam long messageId, Model model) {
-        ReportQueryService.Filters filters = new ReportQueryService.Filters(null, null, null, false, null, true);
+        ReportQueryService.Filters filters = new ReportQueryService.Filters(null, null, null, false, false, null, true);
         model.addAttribute("table", table.table(id, filters, 1, ReportQueryService.DEFAULT_PAGE_SIZE));
         model.addAttribute("filters", filters);
         model.addAttribute("testResult", reports.test(id, messageId));

@@ -146,7 +146,7 @@ class SchemaMigratorTest {
         assertThat(schema.columns("message_report")).doesNotContain("row_no");
         assertThat(schema.columns("mail_rule")).doesNotContain("review_status");
         assertThat(schema.columns("mail_rule_revision")).doesNotContain("review_status");
-        assertThat(answers.countRows(reportId, null, null, null, false)).isEqualTo(1);
+        assertThat(answers.countRows(reportId, null, null, null, false, false)).isEqualTo(1);
 
         migrator.afterPropertiesSet();
 
@@ -158,7 +158,7 @@ class SchemaMigratorTest {
         // the template of the older release is what survives the upgrade: a column taken away by the downgrade
         // took its value with it, so the two columns of a list come back empty until the operator fills them in
         ReportDefinition kept = reports.findById(reportId).orElseThrow();
-        assertThat(answers.countRows(reportId, null, null, null, false)).isZero();
+        assertThat(answers.countRows(reportId, null, null, null, false, false)).isZero();
         assertThat(answers.valuesFor(reportId, List.of(messageId))).isEmpty();
         assertThat(kept.code()).isEqualTo("migrated-report");
         assertThat(kept.linkField()).isEqualTo("apply");
@@ -180,7 +180,7 @@ class SchemaMigratorTest {
         answers.persist(messageId, List.of(
                 row(0, "WordPress site for a bakery"),
                 row(1, "Fleet dashboard")));
-        assertThat(answers.rows(reportId, null, null, null, false, null, false, 10, 0))
+        assertThat(answers.rows(reportId, null, null, null, false, false, null, false, 10, 0))
                 .extracting(MessageReportRepository.RowView::rowNo)
                 .containsExactly(0, 1);
         assertThat(answers.valuesFor(reportId, List.of(messageId)))
