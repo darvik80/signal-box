@@ -3,6 +3,8 @@ package dev.cogitor.signal.web;
 import dev.cogitor.signal.domain.MailMessage;
 import dev.cogitor.signal.i18n.UiText;
 import dev.cogitor.signal.repository.MessageFilter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -43,6 +45,15 @@ public class MessageController {
     private static final String SANDBOX_HEADER = "Content-Security-Policy";
     private static final String SANDBOX_VALUE = "sandbox";
 
+    /**
+     * Where the last filter of this session lives, so arriving at the list without one does not silently widen
+     * it back to every message the operator has.
+     */
+    private static final String FILTER_MEMORY = "messages.filterQuery";
+    /** A request carrying any of these came from the filter form, a page link or a link that means a filter. */
+    private static final List<String> FILTER_PARAMS =
+            List.of("folderId", "accountId", "state", "reviewStatus", "sender", "subject", "since", "until", "page");
+
     @GetMapping
     public String list(@RequestParam(required = false) Long folderId,
                        @RequestParam(required = false) Long accountId,
@@ -53,8 +64,23 @@ public class MessageController {
                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate since,
                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate until,
                        @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(defaultValue = "false") boolean reset,
+                       HttpServletRequest request,
+                       HttpSession session,
                        Model model) {
+        if (reset) {
+            session.removeAttribute(FILTER_MEMORY);
+        } else if (!carriesFilter(request)) {
+            // An address that names no filter is an arrival, not a request: bulk triage lands here, as does the
+            // navigation and the "back to list" of a card. Sending the browser to the remembered address keeps
+            // the filter out of every redirect that would otherwise have to carry it.
+            String remembered = (String) session.getAttribute(FILTER_MEMORY);
+            if (remembered != null && !remembered.isEmpty()) {
+                return "redirect:/messages?" + remembered;
+            }
+        }
         MessageFilter filter = filterOf(folderId, accountId, state, reviewStatus, sender, subject, since, until);
+        session.setAttribute(FILTER_MEMORY, params(filter, since, until, page));
         model.addAttribute("page", messages.search(filter, page, MessageQueryService.DEFAULT_PAGE_SIZE));
         model.addAttribute("filter", filter);
         model.addAttribute("folders", folders.findAll());
@@ -250,6 +276,15 @@ public class MessageController {
      * Rebuilds the filter as a query string so pagination keeps the current selection.
      */
     private static String query(MessageFilter filter, LocalDate since, LocalDate until) {
+        String params = params(filter, since, until, 1);
+        return params.isEmpty() ? "" : "?" + params;
+    }
+
+    /**
+     * The filter as request parameters, without the leading {@code ?}, and with the page the operator is on
+     * whenever that page is not the first - enough to ask for the same list again.
+     */
+    private static String params(MessageFilter filter, LocalDate since, LocalDate until, int page) {
         StringBuilder query = new StringBuilder();
         append(query, "folderId", filter.folderId());
         append(query, "accountId", filter.accountId());
@@ -259,11 +294,22 @@ public class MessageController {
         append(query, "subject", filter.subject());
         append(query, "since", since);
         append(query, "until", until);
-        return query.isEmpty() ? "" : "?" + query;
+        if (page > 1) {
+            append(query, "page", page);
+        }
+        return query.toString();
+    }
+
+    /**
+     * Whether this request names a filter at all. The form submits every field, blank ones too, so presence of
+     * the name - not its value - is what says "the operator chose this", including the choice of no filter.
+     */
+    private static boolean carriesFilter(HttpServletRequest request) {
+        return FILTER_PARAMS.stream().anyMatch(name -> request.getParameterMap().containsKey(name));
     }
 
     private static void append(StringBuilder query, String name, Object value) {
-        if (value == null) {
+        if (value == null || (value instanceof String text && text.isBlank())) {
             return;
         }
         if (!query.isEmpty()) {

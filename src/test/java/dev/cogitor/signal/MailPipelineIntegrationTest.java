@@ -51,6 +51,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -844,6 +845,73 @@ class MailPipelineIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(cleared).doesNotContain("value=\"DONE\" selected=\"selected\"")
                 .contains("Review status a match sets", "data-label=\"Triage\"");
+    }
+
+    /**
+     * What a filter is worth: the operator leaves the list to triage a message and comes back to that list, not
+     * to every letter the box has ever held. An address naming no filter is an arrival - the navigation, the
+     * "back to list" of a card, the redirect a bulk action ends with - so it asks for the last one again.
+     */
+    @Test
+    @Order(18)
+    void theListComesBackToTheFilterItWasLastAskedFor() throws Exception {
+        MockHttpSession desk = new MockHttpSession();
+        long digest = deliverAndPoll("Weekly desk-report for the queue");
+
+        mockMvc.perform(get("/messages").with(user("admin").roles("ADMIN")).session(desk)
+                        .param("subject", "desk-report").param("reviewStatus", "NEW").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Weekly desk-report for the queue")));
+
+        String remembered = mockMvc.perform(get("/messages").with(user("admin").roles("ADMIN")).session(desk))
+                .andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+        assertThat(remembered).startsWith("/messages?")
+                .contains("subject=desk-report").contains("reviewStatus=NEW");
+        mockMvc.perform(get(remembered).with(user("admin").roles("ADMIN")).session(desk))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Weekly desk-report for the queue")));
+
+        // the bulk form posts to a bare address on purpose, and triaging the row takes it out of the NEW queue
+        mockMvc.perform(post("/messages/bulk").with(user("admin").roles("ADMIN")).with(csrf()).session(desk)
+                        .param("ids", String.valueOf(digest)).param("action", "REVIEW_STATUS")
+                        .param("status", "DONE"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/messages"));
+        assertThat(messages.findById(digest).orElseThrow().reviewStatus()).isEqualTo(MailMessage.ReviewStatus.DONE);
+        String backToTheQueue = mockMvc.perform(get("/messages").with(user("admin").roles("ADMIN")).session(desk))
+                .andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+        mockMvc.perform(get(backToTheQueue).with(user("admin").roles("ADMIN")).session(desk))
+                .andExpect(status().isOk())
+                .andExpect(content().string(
+                        org.hamcrest.Matchers.containsString("No messages match the current filter")));
+
+        // the page belongs to the remembered address as much as the fields do
+        assertThat(mockMvc.perform(get("/messages").with(user("admin").roles("ADMIN")).session(desk)
+                        .param("subject", "desk-report").param("page", "2"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString())
+                .contains("No messages match the current filter");
+        assertThat(mockMvc.perform(get("/messages").with(user("admin").roles("ADMIN")).session(desk))
+                .andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl()).contains("subject=desk-report").contains("page=2");
+
+        // a link that does name a filter is the newer choice, and so is Reset - which the list has to offer
+        long deskFolder = folderService.create(folder("desk-queue", "Desk queue"));
+        mockMvc.perform(get("/messages").with(user("admin").roles("ADMIN")).session(desk)
+                        .param("folderId", String.valueOf(deskFolder)))
+                .andExpect(status().isOk());
+        assertThat(mockMvc.perform(get("/messages").with(user("admin").roles("ADMIN")).session(desk))
+                .andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl()).contains("folderId=" + deskFolder);
+
+        mockMvc.perform(get("/messages").with(user("admin").roles("ADMIN")).session(desk).param("reset", "true"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Weekly desk-report for the queue")));
+        mockMvc.perform(get("/messages").with(user("admin").roles("ADMIN")).session(desk))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Weekly desk-report for the queue")));
     }
 
     /**
