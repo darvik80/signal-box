@@ -15,7 +15,9 @@ ARG nativeJava=25
 WORKDIR /workspace
 
 # COPY lands as root while this image runs as the "gradle" user, which has to write build/.
-COPY --chown=gradle:gradle build.gradle settings.gradle lombok.config ./
+# version.txt belongs here too: build.gradle reads it as the project version, so a context without it fails at
+# configuration time, before a single task runs.
+COPY --chown=gradle:gradle build.gradle settings.gradle lombok.config version.txt ./
 COPY --chown=gradle:gradle src/ src/
 
 # The suite gates the image, the way it gated the jar: a red test aborts before anything is tagged or pushed.

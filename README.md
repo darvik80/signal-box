@@ -1,3 +1,7 @@
+[![Release](https://img.shields.io/github/v/release/darvik80/signal-box?label=release)](https://github.com/darvik80/signal-box/releases)
+[![Release build](https://github.com/darvik80/signal-box/actions/workflows/release.yml/badge.svg)](https://github.com/darvik80/signal-box/actions/workflows/release.yml)
+[![Docker pulls](https://img.shields.io/docker/pulls/darvik80/signal-box)](https://hub.docker.com/r/darvik80/signal-box)
+
 # Signal Box
 
 A single-user mail collection service. It polls any number of IMAP/POP3 mailboxes, keeps the raw
