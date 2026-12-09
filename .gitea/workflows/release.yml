@@ -18,10 +18,11 @@ name: Release signal-box
 # Secrets: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN (a Hub access token, not the account password),
 #          DEB_GITEA_TOKEN (upload right for the cogitor-products generic registry),
 #          GITEA_TOKEN (write right on this repository, for the Release).
-# Variables (all optional): DOCKERHUB_IMAGE, DEB_REGISTRY_URL, GITEA_URL.
+# Variables (all optional): DOCKERHUB_IMAGE, GITEA_URL, DEB_REGISTRY_URL.
 #
-# .github/workflows/release.yml is the same job for a copy of this repository on GitHub. If the repo lives on
-# both hosts, keep one of the two workflows switched off in that host's UI, so a tag is built and pushed once.
+# Reaching the instance: the job addresses it as http://gitea.local, the name the runner's network resolves.
+# Not the docker service name, which devops.local does not share a network with, and not the public address,
+# which would take a build out through the router and back.
 
 on:
   push:
@@ -31,10 +32,12 @@ on:
 
 env:
   IMAGE: ${{ vars.DOCKERHUB_IMAGE || 'darvik80/signal-box' }}
-  # The package registry the .deb is mirrored into, and the API address of this instance as this runner
-  # reaches it: the build runner is inside the LAN, so it talks to gitea by its service name.
-  DEB_REGISTRY: ${{ vars.DEB_REGISTRY_URL || 'http://gitea:3000/api/packages/Cogitor/generic/cogitor-products' }}
-  GITEA_URL: ${{ vars.GITEA_URL || 'http://gitea:3000' }}
+  # How this job reaches the instance: its internal name, which resolves on the LAN the runner lives on. The
+  # docker service name the containerised runners can use does not resolve on devops.local, and the public
+  # address would send a build through the router. The registry path below is derived from this, so the
+  # instance is named once in the file and either variable overrides it without a commit.
+  GITEA_URL: ${{ vars.GITEA_URL || 'http://gitea.local' }}
+  DEB_REGISTRY: ${{ vars.DEB_REGISTRY_URL }}
 
 concurrency:
   group: release-${{ github.ref }}
@@ -120,14 +123,19 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           test -n "${GITEA_TOKEN:-}" || { echo "Missing secret DEB_GITEA_TOKEN"; exit 1; }
+          BASE="${DEB_REGISTRY:-${GITEA_URL}/api/packages/Cogitor/generic/cogitor-products}"
+          test -n "$BASE" || { echo "Neither DEB_REGISTRY_URL nor GITEA_URL gave a registry address"; exit 1; }
+          echo "==> publishing into ${BASE}"
           AUTH="Authorization: token ${GITEA_TOKEN}"
           NAME="$(basename "$DEB")"
+          # No curl -k in these calls: an address this runner cannot reach as written should fail the job,
+          # not be talked through.
           # latest is the rolling address an installer uses, so it is rewritten on every published build; the
           # numbered path only appears with a tag, because a branch build has no release to be the version of.
-          curl -k -sSf -X DELETE -H "$AUTH" "${DEB_REGISTRY}/latest/${NAME}" || true
-          curl -k -sSf -H "$AUTH" --upload-file "$DEB" "${DEB_REGISTRY}/latest/${NAME}"
+          curl -sSf -X DELETE -H "$AUTH" "${BASE}/latest/${NAME}" || true
+          curl -sSf -H "$AUTH" --upload-file "$DEB" "${BASE}/latest/${NAME}"
           if [ "${GITHUB_REF##refs/tags/}" != "$GITHUB_REF" ]; then
-            curl -k -sSf -H "$AUTH" --upload-file "$DEB" "${DEB_REGISTRY}/${VERSION}/${NAME}"
+            curl -sSf -H "$AUTH" --upload-file "$DEB" "${BASE}/${VERSION}/${NAME}"
             echo "published ${VERSION} and latest into cogitor-products"
           else
             echo "published latest into cogitor-products"
@@ -136,18 +144,21 @@ jobs:
       - name: Publish the Gitea Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
-          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          REL_GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
           DEB: ${{ steps.version.outputs.deb }}
           VERSION: ${{ steps.version.outputs.version }}
           COMMIT: ${{ steps.version.outputs.commit }}
           NOTES_FILE: dist/release-notes.md
         run: |
-          test -n "${GITEA_TOKEN:-}" || { echo "Missing secret GITEA_TOKEN"; exit 1; }
+          test -n "${REL_GITEA_TOKEN:-}" || { echo "Missing secret GITEA_TOKEN"; exit 1; }
+          echo "==> release goes to ${GITEA_URL}"
           mkdir -p dist
           sed -e "s|@VERSION@|${VERSION}|g" \
               -e "s|@DEB@|$(basename "$DEB")|g" \
               -e "s|@IMAGE@|${IMAGE}|g" \
               -e "s|@COMMIT@|${COMMIT}|g" \
               ci/release-notes.md > "$NOTES_FILE"
+          # Named on the command rather than left to the job environment, so the four values the script
+          # requires are visible in one line and do not depend on how an empty variable is exported.
           GITEA_URL="$GITEA_URL" REPOSITORY="$GITHUB_REPOSITORY" TAG="${GITHUB_REF_NAME}" \
             sh ci/gitea-release.sh

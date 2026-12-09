@@ -185,21 +185,17 @@ spends inside `nativeCompile`.
 
 Secrets the job asks for: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Hub access token, not the account
 password), `DEB_GITEA_TOKEN` (upload right on the `cogitor-products` generic registry) and `GITEA_TOKEN`
-(write right on this repository, for the Release). `DOCKERHUB_IMAGE`, `DEB_REGISTRY_URL` and `GITEA_URL` are
-variables, so the addresses are not welded into the file. A missing secret stops the step with its own name
-in the log instead of pushing something half-built.
+(write right on this repository, for the Release). The job addresses the instance as `http://gitea.local`, the
+name the runner's network resolves, and derives the registry path from it; `DOCKERHUB_IMAGE`, `GITEA_URL` and
+`DEB_REGISTRY_URL` are variables that replace either without a commit. A missing secret stops the step with
+its own name in the log instead of pushing something half-built.
 
 The Gitea release is made over the API rather than with `gitea.com/actions/release-action`, which is a Go
 binary with no published tags: it cannot be pinned, and it wants a Go toolchain in a job whose remaining work
 is one upload. Its asset is deleted before it is added, because an upload appends, and a re-run of a tag would
 otherwise leave two files of one name in one release and a reader guessing which commit they are installing.
-One template, `ci/release-notes.md`, is rendered by both trees, so the release of a version reads the same
-wherever it is published.
-
-`.github/workflows/release.yml` mirrors the pipeline for a copy of the repository on GitHub - same image, same
-package, its own Release through `gh`. It cannot reach the internal package registry, so that one publish
-stays on the Gitea side; while the repository lives on both hosts, keep one of the two workflows disabled, or
-a tag is compiled twice and whichever push finishes last is the one on Docker Hub.
+One template, `ci/release-notes.md`, is rendered by the job, so the notes of a version are written once and
+read the same in the release page and in the package registry entry.
 
 ### What the .deb installs
 
@@ -476,13 +472,12 @@ is a servlet of its own that MockMvc never reaches.
 ## Project layout
 
 ```
-version.txt   the one place a release is named, read by Gradle, deb/build.sh and both CI trees
+version.txt   the one place a release is named, read by Gradle, deb/build.sh and the release workflow
 Dockerfile    native build with the suite as its gate, then the runtime stage
 deb/          build.sh, DEBIAN/{control,config,postinst,prerm,postrm,templates}, the unit and logrotate
 ci/           gitea-release.sh (the Release API) and release-notes.md (the body of a release)
 .gitea/workflows/deploy.yml         the NAS container, from the local registry
 .gitea/workflows/release.yml        image, .deb and Release
-.github/workflows/release.yml       the same pipeline for a copy on GitHub
 src/main/java/dev/cogitor/signal
 ├── config        AppProperties, SecurityConfig, DotEnvInitializer, BatchConfig, IntegrationConfig
 ├── domain        records: MailAccount, MailMessage, VirtualFolder, MailRule, ReportDefinition, Detection…
