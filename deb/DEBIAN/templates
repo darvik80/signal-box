@@ -1,0 +1,23 @@
+Template: signal-box/port
+Type: string
+Default: 8080
+Description: HTTP listen port:
+ TCP port the service binds. The container image listens on 8080 as well; the NAS
+ deployment publishes it on 9087, which is a mapping rather than a setting here.
+ .
+ This value is used the first time the package is configured. Once
+ /etc/signal-box/application.properties carries a server.port, that line is what
+ the service obeys - edit the file and restart, or remove the line and run
+ "sudo dpkg-reconfigure signal-box".
+
+Template: signal-box/mcp_enabled
+Type: boolean
+Default: true
+Description: Enable the MCP endpoint (/mcp)?
+ Publishes every operation of the UI over the Model Context Protocol for agents and
+ other clients, authenticated by bearer tokens issued on Settings - MCP rather than
+ by the browser session. Turn it off to drop the endpoint and its servlet entirely;
+ tokens already issued stay inspectable and revocable.
+ .
+ Same rule as the port: an existing signalbox.mcp.enabled line in
+ /etc/signal-box/application.properties wins over this answer.

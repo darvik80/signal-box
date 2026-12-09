@@ -1,0 +1,153 @@
+name: Release signal-box
+
+# One build, three results. The Dockerfile compiles the GraalVM binary and runs the suite in its build stage,
+# so this job builds that image once and takes everything out of it:
+#
+#   image   -> Docker Hub, as <version> and latest
+#   .deb    -> the binary of that same image, packed by deb/build.sh
+#   release -> the .deb published to Cogitor/cogitor-products and attached to a Gitea Release
+#
+# A red suite therefore stops all three on the same line it fails on, and the two artifacts of a version are
+# one compile rather than two that could disagree.
+#
+# Triggers:
+#   push of tag v*     -> publishes: image:<version>, image:latest, deb/latest, deb/<version>, Release
+#   push to master     -> publishes: image:latest and deb/latest, under the version version.txt carries
+#   workflow_dispatch  -> builds only, unless it is run from master or a v* tag
+#
+# Secrets: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN (a Hub access token, not the account password),
+#          DEB_GITEA_TOKEN (upload right for the cogitor-products generic registry),
+#          GITEA_TOKEN (write right on this repository, for the Release).
+# Variables (all optional): DOCKERHUB_IMAGE, DEB_REGISTRY_URL, GITEA_URL.
+#
+# .github/workflows/release.yml is the same job for a copy of this repository on GitHub. If the repo lives on
+# both hosts, keep one of the two workflows switched off in that host's UI, so a tag is built and pushed once.
+
+on:
+  push:
+    branches: ["master"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  IMAGE: ${{ vars.DOCKERHUB_IMAGE || 'darvik80/signal-box' }}
+  # The package registry the .deb is mirrored into, and the API address of this instance as this runner
+  # reaches it: the build runner is inside the LAN, so it talks to gitea by its service name.
+  DEB_REGISTRY: ${{ vars.DEB_REGISTRY_URL || 'http://gitea:3000/api/packages/Cogitor/generic/cogitor-products' }}
+  GITEA_URL: ${{ vars.GITEA_URL || 'http://gitea:3000' }}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    runs-on: devops.local
+    name: Build, publish image, publish .deb, release
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve the version
+        id: version
+        run: |
+          VERSION="$(tr -d '[:space:]' < version.txt)"
+          COMMIT="$(git rev-parse --short HEAD)"
+          PUBLISH=false
+          case "$GITHUB_REF" in
+            refs/tags/v*)
+              TAG="${GITHUB_REF#refs/tags/}"
+              # A tag that disagrees with version.txt would name the .deb after a version it is not, and put
+              # that file on a release the reader asked for by number.
+              if [ "$TAG" != "v${VERSION}" ]; then
+                echo "Tag ${TAG} does not match version.txt (${VERSION}). Bump the file in the same commit."
+                exit 1
+              fi
+              PUBLISH=true
+              ;;
+            refs/heads/master)
+              PUBLISH=true
+              ;;
+          esac
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "commit=${COMMIT}" >> "$GITHUB_OUTPUT"
+          echo "publish=${PUBLISH}" >> "$GITHUB_OUTPUT"
+          echo "deb=dist/signal-box_${VERSION}_amd64.deb" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION} commit=${COMMIT} publish=${PUBLISH}"
+
+      # The image is built before the package so the .deb can be taken out of it. Tagged with the version it
+      # carries even when nothing is pushed, so a build-only run produces the artifact a published run would.
+      - name: Build the image
+        run: |
+          docker build \
+            -t "${IMAGE}:${{ steps.version.outputs.version }}" \
+            -t "${IMAGE}:latest" \
+            .
+
+      - name: Build the .deb from that image
+        env:
+          SIGNAL_BOX_IMAGE: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+        run: bash deb/build.sh "${{ steps.version.outputs.version }}"
+
+      # v3 because that is what already publishes from this instance's runners (note-keeper), and the artifact
+      # is a copy for the reader of the run: the steps below still have the file in this job's own workspace.
+      - name: Upload the package as a run artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: signal-box-deb
+          path: ${{ steps.version.outputs.deb }}
+          retention-days: 30
+
+      - name: Publish the image to Docker Hub
+        if: steps.version.outputs.publish == 'true'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          test -n "${DOCKERHUB_USERNAME:-}" || { echo "Missing secret DOCKERHUB_USERNAME"; exit 1; }
+          test -n "${DOCKERHUB_TOKEN:-}" || { echo "Missing secret DOCKERHUB_TOKEN"; exit 1; }
+          echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          docker push "${IMAGE}:${{ steps.version.outputs.version }}"
+          docker push "${IMAGE}:latest"
+
+      - name: Publish the .deb to cogitor-products
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GITEA_TOKEN: ${{ secrets.DEB_GITEA_TOKEN }}
+          DEB: ${{ steps.version.outputs.deb }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          test -n "${GITEA_TOKEN:-}" || { echo "Missing secret DEB_GITEA_TOKEN"; exit 1; }
+          AUTH="Authorization: token ${GITEA_TOKEN}"
+          NAME="$(basename "$DEB")"
+          # latest is the rolling address an installer uses, so it is rewritten on every published build; the
+          # numbered path only appears with a tag, because a branch build has no release to be the version of.
+          curl -k -sSf -X DELETE -H "$AUTH" "${DEB_REGISTRY}/latest/${NAME}" || true
+          curl -k -sSf -H "$AUTH" --upload-file "$DEB" "${DEB_REGISTRY}/latest/${NAME}"
+          if [ "${GITHUB_REF##refs/tags/}" != "$GITHUB_REF" ]; then
+            curl -k -sSf -H "$AUTH" --upload-file "$DEB" "${DEB_REGISTRY}/${VERSION}/${NAME}"
+            echo "published ${VERSION} and latest into cogitor-products"
+          else
+            echo "published latest into cogitor-products"
+          fi
+
+      - name: Publish the Gitea Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          DEB: ${{ steps.version.outputs.deb }}
+          VERSION: ${{ steps.version.outputs.version }}
+          COMMIT: ${{ steps.version.outputs.commit }}
+          NOTES_FILE: dist/release-notes.md
+        run: |
+          test -n "${GITEA_TOKEN:-}" || { echo "Missing secret GITEA_TOKEN"; exit 1; }
+          mkdir -p dist
+          sed -e "s|@VERSION@|${VERSION}|g" \
+              -e "s|@DEB@|$(basename "$DEB")|g" \
+              -e "s|@IMAGE@|${IMAGE}|g" \
+              -e "s|@COMMIT@|${COMMIT}|g" \
+              ci/release-notes.md > "$NOTES_FILE"
+          GITEA_URL="$GITEA_URL" REPOSITORY="$GITHUB_REPOSITORY" TAG="${GITHUB_REF_NAME}" \
+            sh ci/gitea-release.sh

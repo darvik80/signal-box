@@ -1,0 +1,32 @@
+#!/bin/sh
+set -e
+
+# Purge removes what the package put there and nothing that the service grew on its own. The mail archive, the
+# SQLite file and the master key are left alone on purpose: a package is not a backup, and a purge that
+# rotated the key away would make the collected mail of years unreadable by mistake.
+if [ "$1" = "purge" ]; then
+    if [ -f /usr/share/debconf/confmodule ]; then
+        . /usr/share/debconf/confmodule
+        db_purge || true
+    fi
+
+    rm -f /usr/lib/systemd/system/signal-box.service
+    rm -f /etc/logrotate.d/signal-box
+    rm -rf /opt/signal-box
+    rm -rf /var/log/signal-box
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
+
+    if getent passwd signal-box >/dev/null 2>&1; then
+        deluser --system signal-box >/dev/null 2>&1 || true
+    fi
+    if getent group signal-box >/dev/null 2>&1; then
+        delgroup --system signal-box >/dev/null 2>&1 || true
+    fi
+
+    echo "Left in place: /var/lib/signal-box (database and .eml tree) and /etc/signal-box (master key)."
+    echo "Remove them with: sudo rm -rf /var/lib/signal-box /etc/signal-box"
+fi
+
+exit 0

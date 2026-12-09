@@ -1,0 +1,34 @@
+[Unit]
+Description=Signal Box (native)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=signal-box
+Group=signal-box
+WorkingDirectory=/var/lib/signal-box
+# The two paths application.yml builds its defaults from: one directory for the SQLite file and the .eml tree
+# is what makes a backup "stop the service and copy the folder". No secret is set here - the key and the
+# password are read from /etc/signal-box, and an empty variable here would override the file rather than
+# leave it alone.
+Environment=SIGNALBOX_DB=/var/lib/signal-box/signal-box.db
+Environment=SIGNALBOX_STORAGE=/var/lib/signal-box
+# The single argument is the operator file's directory, the way the container reads /app/etc: the settings
+# packaged in the image stay in force and this file only overrides the keys it repeats. "optional:" is what
+# lets a host with no /etc/signal-box yet still start.
+ExecStart=/opt/signal-box/lib/signal --spring.config.additional-location=optional:file:/etc/signal-box/
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/var/log/signal-box/signal-box.log
+StandardError=append:/var/log/signal-box/signal-box.log
+SyslogIdentifier=signal-box
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/signal-box /var/log/signal-box
+
+[Install]
+WantedBy=multi-user.target

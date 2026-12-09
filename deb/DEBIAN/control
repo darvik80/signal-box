@@ -1,0 +1,19 @@
+Package: signal-box
+Version: 0.0.0
+Section: web
+Priority: optional
+Architecture: amd64
+Depends: systemd, ca-certificates, libc6 (>= 2.39), libstdc++6 (>= 13.1), zlib1g, adduser, debconf (>= 0.5) | debconf-2.0
+Maintainer: Cogitor <admin@cogitor.local>
+Homepage: https://gitea.darvik.synology.me:8443/darvik/signal-box
+Description: Signal Box - mail collection, classification and reports
+ Self-hosted single-user mail service: it polls any number of IMAP/POP3 mailboxes, keeps every message on
+ disk as .eml, files them into virtual folders with detectors and rules, and extracts named columns into
+ reports that stay sortable and exportable long after the mail was read.
+ .
+ GraalVM native image, so there is no JVM to install. amd64 with an x86-64-v2 baseline (no AVX2 needed),
+ built on Ubuntu 24.04: it needs glibc 2.39 or newer, which is Ubuntu 24.04+ or Debian 13+.
+ .
+ Data:   /var/lib/signal-box  (the SQLite file and the mail/ tree)
+ Config: /etc/signal-box/application.properties
+ Logs:   /var/log/signal-box/signal-box.log

@@ -6,7 +6,10 @@ plugins {
 }
 
 group = 'dev.cogitor'
-version = '0.0.1-SNAPSHOT'
+// The one place a release is named. The packaging script, the image tags and both CI trees read this file, so
+// bumping a version is a commit of one line rather than a sweep - and the artifact a job publishes is therefore
+// the artifact Gradle stamped.
+version = file('version.txt').text.trim()
 description = 'signal-box'
 
 java {

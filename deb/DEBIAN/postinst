@@ -1,0 +1,121 @@
+#!/bin/sh
+set -e
+
+# Debconf answers are the defaults of a first install only. Everything below keeps the keys an operator has
+# already written, which matters most for the master key: replacing it would leave every mail password the
+# account table holds undecryptable, and nothing in a package upgrade should be able to do that.
+
+PROPS=/etc/signal-box/application.properties
+
+. /usr/share/debconf/confmodule
+
+if ! getent group signal-box >/dev/null 2>&1; then
+    addgroup --system signal-box
+fi
+if ! getent passwd signal-box >/dev/null 2>&1; then
+    adduser --system --ingroup signal-box --home /var/lib/signal-box --no-create-home \
+            --shell /usr/sbin/nologin signal-box
+fi
+
+mkdir -p /etc/signal-box /var/lib/signal-box /var/log/signal-box /opt/signal-box
+chown -R signal-box:signal-box /opt/signal-box /var/lib/signal-box /var/log/signal-box
+chmod 0750 /var/lib/signal-box
+chmod 0755 /etc/signal-box
+
+random_base64() {
+    if command -v openssl >/dev/null 2>&1; then
+        openssl rand -base64 "$1" | tr -d '\n'
+    else
+        head -c "$1" /dev/urandom | base64 | tr -d '\n'
+    fi
+}
+
+# The last assignment of a key, which is the one Spring uses.
+existing() {
+    [ -f "$PROPS" ] || return 0
+    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$PROPS" | tail -n 1
+}
+
+TMP="$(mktemp)"
+if [ -f "$PROPS" ]; then
+    cp "$PROPS" "$TMP"
+else
+    : > "$TMP"
+fi
+# Appends only a key the file does not carry, in the order the questions are asked.
+set_default() {
+    key="$1"
+    value="$2"
+    if ! grep -q "^[[:space:]]*${key}[[:space:]]*=" "$TMP"; then
+        printf '%s=%s\n' "$key" "$value" >> "$TMP"
+    fi
+}
+
+db_get signal-box/port || true
+PORT="$(printf '%s' "${RET:-}" | tr -d '[:space:]')"
+db_get signal-box/mcp_enabled || true
+MCP="$(printf '%s' "${RET:-}" | tr -d '[:space:]')"
+
+set_default spring.profiles.active prod
+set_default server.port "${PORT:-8080}"
+set_default signalbox.mcp.enabled "${MCP:-true}"
+set_default signalbox.security.admin-user admin
+
+GENERATED_PASSWORD=""
+MASTER_KEY="$(existing signalbox.security.master-key)"
+if [ -z "$MASTER_KEY" ]; then
+    MASTER_KEY="$(random_base64 32)"
+fi
+set_default signalbox.security.master-key "$MASTER_KEY"
+
+ADMIN_PASSWORD="$(existing signalbox.security.admin-password)"
+if [ -z "$ADMIN_PASSWORD" ]; then
+    ADMIN_PASSWORD="$(random_base64 18)"
+    GENERATED_PASSWORD="$ADMIN_PASSWORD"
+fi
+set_default signalbox.security.admin-password "$ADMIN_PASSWORD"
+
+install -m 0640 -o signal-box -g signal-box "$TMP" "$PROPS"
+rm -f "$TMP"
+
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    case "${1:-configure}" in
+        configure|abort-upgrade|abort-remove|abort-deconfigure)
+            systemctl enable signal-box.service >/dev/null 2>&1 || true
+            systemctl restart signal-box.service
+            ;;
+    esac
+fi
+
+ADDRESS="$(hostname -I 2>/dev/null | awk '{print $1}')"
+ADDRESS="${ADDRESS:-localhost}"
+ACTIVE_PORT="$(existing server.port)"
+ACTIVE_PORT="${ACTIVE_PORT:-${PORT:-8080}}"
+
+echo ""
+echo "=========================================================="
+echo "  Signal Box - installed (native)"
+echo "=========================================================="
+echo ""
+echo "  UI    http://${ADDRESS}:${ACTIVE_PORT}"
+echo "  Config ${PROPS}"
+echo "  Data   /var/lib/signal-box"
+echo "  Logs   /var/log/signal-box/signal-box.log"
+echo ""
+if [ -n "$GENERATED_PASSWORD" ]; then
+    echo "  Sign in as $(existing signalbox.security.admin-user) with the password generated for this host:"
+    echo "  ${GENERATED_PASSWORD}"
+    echo ""
+    echo "  It is in the config file above, which is readable by root and the service user only."
+    echo ""
+fi
+echo "  sudo systemctl status  signal-box"
+echo "  sudo systemctl restart signal-box"
+echo ""
+echo "  A key the file already had is never rewritten by an upgrade or by"
+echo "  dpkg-reconfigure - edit ${PROPS} and restart."
+echo "=========================================================="
+echo ""
+
+exit 0

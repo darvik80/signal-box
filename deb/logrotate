@@ -1,0 +1,10 @@
+/var/log/signal-box/signal-box.log {
+    weekly
+    rotate 8
+    size 10M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}

@@ -1,3 +1,8 @@
 /gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
+# dpkg runs the maintainer scripts with /bin/sh and reads the control file line by line, so a carriage return
+# left by a Windows checkout is a syntax error at install time on a machine that has no way to fix it.
+*.sh text eol=lf
+version.txt text eol=lf
+deb/** text eol=lf
